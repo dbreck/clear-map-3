@@ -64,6 +64,32 @@ Same file layout as the parent plugin, renamed:
   `clearMap3Admin.nonce` (localized object) for its requests.
 - **`assets/css/admin.css`** — Admin page styles.
 
+### Frontend UI conventions (map.js / map.css)
+
+**Map Options control (`MapOptionsControl`, bottom of `map.js`)** — a custom Mapbox `IControl` in the `top-right`
+stack, added *before* `NavigationControl` so it sits at the top of the column.
+
+- It **opens on load** (`this.open()` at the end of `onAdd()`). Only the button and Esc close it — there is
+  deliberately **no click-outside dismiss** (it would fire on the first map pan and hide a panel that's meant to be
+  visible by default).
+- The popover opens to the **left** of its button (`right: calc(100% + 8px); top: 0`), not below it, so it can't
+  overlap the zoom/fullscreen groups. `.cm3-map-options-ctl` carries `z-index: 5` for the same reason.
+- `NavigationControl` is constructed with `{ showCompass: false }` — no compass / reset-to-north button.
+
+**Surroundings-aware filter panel** — the panel adapts to what shows through it:
+
+- `ClearMap3.updateSurfaceContrast()` toggles **`cm3-on-dark`** on the filter panel when satellite imagery is on
+  (`this.satelliteOn`) **and** `isPanelSeeThrough()` reports the panel's *computed* `background-color` alpha is
+  `< 0.85`. A solid-background panel never flips, because nothing behind it is visible. Called from
+  `addSatelliteLayer()`, `toggleSatellite()`, and `applyResponsiveStyles()` (transparency can differ per
+  breakpoint).
+- Under `cm3-on-dark`, chips/POI rows become dark translucent glass with light text; **active chips keep their
+  category-colour fill**, which reads on either surface.
+- **Specificity gotcha**: `.cm3-filter-panel.cm3-chips-frosted .cm3-chip` (3 classes) outranks `.cm3-chip.active`
+  (2 classes). Any new active/hover/selected chip state must be restated inside a `.cm3-chips-frosted`-scoped rule
+  or the frosted background silently wins and white label text lands on transparent glass.
+- The `frosted_glass` = `buttons` setting styles **both** category chips *and* POI rows — POI rows are buttons too.
+
 ---
 
 ## Import from Clear Map (`includes/class-importer.php`)
