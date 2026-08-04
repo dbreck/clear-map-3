@@ -913,3 +913,107 @@
 .building-popup-contact a:hover {
     text-decoration: underline;
 }
+
+/* ===== CM3 Map Options control ===== */
+
+.cm3-map-options-ctl {
+    position: relative;
+}
+
+.cm3-map-options-ctl button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 29px;
+    height: 29px;
+    padding: 0;
+    background: #fff;
+    border: none;
+    cursor: pointer;
+    color: #333;
+}
+
+.cm3-map-options-ctl button:hover {
+    background: #f2f2f2;
+}
+
+.cm3-map-options-pop {
+    display: none;
+    position: absolute;
+    top: calc(100% + 6px);
+    right: 0;
+    width: 220px;
+    max-width: calc(100vw - 32px);
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.18);
+    padding: 12px;
+    z-index: 10;
+}
+
+.cm3-map-options-pop.open {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.cm3-map-options-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    cursor: pointer;
+    padding: 4px 2px;
+    user-select: none;
+}
+
+.cm3-map-options-row-label {
+    font-size: 13px;
+    font-weight: 500;
+    color: #333;
+}
+
+.cm3-toggle-checkbox {
+    position: absolute;
+    opacity: 0;
+    height: 0;
+    width: 0;
+}
+
+.cm3-toggle-switch {
+    position: relative;
+    flex-shrink: 0;
+    width: 36px;
+    height: 20px;
+    background: #E5E5E5;
+    border-radius: 10px;
+    transition: background 0.3s ease;
+    display: block;
+}
+
+.cm3-toggle-switch::before {
+    content: '';
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    background: #fff;
+    border-radius: 50%;
+    transition: transform 0.3s ease;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+}
+
+.cm3-toggle-checkbox:checked + .cm3-toggle-switch {
+    background: #D4A574;
+}
+
+.cm3-toggle-checkbox:checked + .cm3-toggle-switch::before {
+    transform: translateX(16px);
+}
+
+@media (max-width: 480px) {
+    .cm3-map-options-pop {
+        width: 200px;
+    }
+}

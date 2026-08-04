@@ -41,6 +41,7 @@ class ClearMap3 {
       projection: "mercator", // keep flat map (GL JS v3 defaults to globe)
       center: [centerLng, centerLat],
       zoom: this.data.zoom,
+      pitch: this.data.enable3d ? (parseFloat(this.data.pitchAngle) || 50) : 0,
       minZoom: 2,
       maxZoom: 20,
       attributionControl: false,
@@ -60,12 +61,16 @@ class ClearMap3 {
     if (this.map.scrollZoom) this.map.scrollZoom.disable()
 
     this.map.addControl(new mapboxgl.AttributionControl(), "bottom-left")
-    this.map.addControl(new mapboxgl.NavigationControl(), "top-right")
+    if (this.data.showMapOptions) {
+      this.map.addControl(new MapOptionsControl(this), "top-right")
+    }
+    this.map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), "top-right")
     if (mapboxgl.FullscreenControl) {
       this.map.addControl(new mapboxgl.FullscreenControl(), "top-right")
     }
 
     this.map.on("load", () => {
+      this.addSatelliteLayer() // first, so it sits below all custom layers/labels
       this.addBoundaryLayers() // before POI layers so pins render on top
       this.setupPoisSource()
       this.loadSubwayLines()
@@ -96,10 +101,11 @@ class ClearMap3 {
     //   - a Stamen artistic keyword (watercolor/toner/toner-lite/terrain), served by
     //     Stadia Maps and authed via the transformRequest below, or
     //   - any Mapbox/style-JSON URL (e.g. a Mapbox Studio design).
-    // Otherwise fall back to the default light-v10 raster style.
+    // Otherwise fall back to the default vector style. Vector (not raster) is required
+    // so labels stay upright and legible when the map is pitched into 3D.
     const custom = (this.data.mapStyle || "").trim()
     if (!custom) {
-      return this.getCustomMapStyle()
+      return "mapbox://styles/mapbox/light-v11"
     }
     const stadia = {
       watercolor: "https://tiles.stadiamaps.com/styles/stamen_watercolor.json",
@@ -110,25 +116,41 @@ class ClearMap3 {
     return stadia[custom.toLowerCase()] || custom
   }
 
-  getCustomMapStyle() {
-    return {
-      version: 8,
-      sources: {
-        mapbox: {
-          type: "raster",
-          tiles: ["https://api.mapbox.com/styles/v1/mapbox/light-v10/tiles/{z}/{x}/{y}?access_token=" + this.data.mapboxToken],
-          tileSize: 512,
-        },
+  addSatelliteLayer() {
+    this.map.addSource("cm3-satellite", {
+      type: "raster",
+      url: "mapbox://mapbox.satellite",
+      tileSize: 256,
+    })
+
+    // Insert below the first symbol layer (if any) so place/road labels stay
+    // readable over the imagery. Raster override styles have no symbol layer;
+    // in that case it lands on top of the base raster but still below the
+    // boundary/POI/subway layers added afterwards.
+    const firstSymbolId = this.map.getStyle().layers.find((l) => l.type === "symbol")?.id
+
+    this.map.addLayer(
+      {
+        id: "cm3-satellite-layer",
+        type: "raster",
+        source: "cm3-satellite",
+        layout: { visibility: this.data.satelliteDefault ? "visible" : "none" },
+        paint: {},
       },
-      layers: [
-        {
-          id: "mapbox-layer",
-          type: "raster",
-          source: "mapbox",
-        },
-      ],
-      glyphs: "mapbox://fonts/mapbox/{fontstack}/{range}.pbf",
-    }
+      firstSymbolId
+    )
+  }
+
+  toggleSatellite(visible) {
+    if (!this.map.getLayer("cm3-satellite-layer")) return
+    this.map.setLayoutProperty("cm3-satellite-layer", "visibility", visible ? "visible" : "none")
+  }
+
+  toggle3d(visible) {
+    this.map.easeTo({
+      pitch: visible ? (parseFloat(this.data.pitchAngle) || 50) : 0,
+      duration: 800,
+    })
   }
 
   addBoundaryLayers() {
@@ -1185,6 +1207,108 @@ class ClearMap3 {
     if (typeof gsap !== "undefined" && isExpanding) {
       gsap.fromTo(element, { height: 0, opacity: 0 }, { height: "auto", opacity: 1, duration: 0.3, ease: "power2.out" })
     }
+  }
+}
+
+/**
+ * Custom Mapbox IControl: a "Map options" button (top-right) that opens a
+ * popover with toggles for 3D pitch and satellite imagery.
+ */
+class MapOptionsControl {
+  constructor(clearMap) {
+    this.clearMap = clearMap
+    this._onDocClick = this._onDocClick.bind(this)
+    this._onKeydown = this._onKeydown.bind(this)
+  }
+
+  onAdd(map) {
+    this.map = map
+
+    this.container = document.createElement("div")
+    this.container.className = "mapboxgl-ctrl mapboxgl-ctrl-group cm3-map-options-ctl"
+
+    this.button = document.createElement("button")
+    this.button.type = "button"
+    this.button.setAttribute("aria-label", "Map options")
+    this.button.setAttribute("aria-expanded", "false")
+    this.button.innerHTML = `
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M12 2L2 7l10 5 10-5-10-5z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M2 12l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+        <path d="M2 17l10 5 10-5" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      </svg>
+    `
+    this.button.addEventListener("click", (e) => {
+      e.stopPropagation()
+      this.isOpen ? this.close() : this.open()
+    })
+
+    this.popover = document.createElement("div")
+    this.popover.className = "cm3-map-options-pop"
+    this.popover.appendChild(this._buildRow("3d", "3D Map View", !!this.clearMap.data.enable3d, (checked) => {
+      this.clearMap.toggle3d(checked)
+    }))
+    this.popover.appendChild(this._buildRow("satellite", "Satellite View", !!this.clearMap.data.satelliteDefault, (checked) => {
+      this.clearMap.toggleSatellite(checked)
+    }))
+
+    this.container.appendChild(this.button)
+    this.container.appendChild(this.popover)
+
+    return this.container
+  }
+
+  onRemove() {
+    this.close()
+    if (this.container.parentNode) this.container.parentNode.removeChild(this.container)
+    this.map = undefined
+  }
+
+  _buildRow(key, label, checked, onChange) {
+    const row = document.createElement("label")
+    row.className = "cm3-map-options-row"
+
+    const text = document.createElement("span")
+    text.className = "cm3-map-options-row-label"
+    text.textContent = label
+
+    const checkbox = document.createElement("input")
+    checkbox.type = "checkbox"
+    checkbox.className = "cm3-toggle-checkbox"
+    checkbox.checked = checked
+    checkbox.addEventListener("change", (e) => onChange(e.target.checked))
+
+    const switchEl = document.createElement("span")
+    switchEl.className = "cm3-toggle-switch"
+
+    row.appendChild(text)
+    row.appendChild(checkbox)
+    row.appendChild(switchEl)
+    return row
+  }
+
+  open() {
+    this.isOpen = true
+    this.popover.classList.add("open")
+    this.button.setAttribute("aria-expanded", "true")
+    document.addEventListener("click", this._onDocClick)
+    document.addEventListener("keydown", this._onKeydown)
+  }
+
+  close() {
+    this.isOpen = false
+    this.popover.classList.remove("open")
+    this.button.setAttribute("aria-expanded", "false")
+    document.removeEventListener("click", this._onDocClick)
+    document.removeEventListener("keydown", this._onKeydown)
+  }
+
+  _onDocClick(e) {
+    if (this.container && !this.container.contains(e.target)) this.close()
+  }
+
+  _onKeydown(e) {
+    if (e.key === "Escape") this.close()
   }
 }
 
