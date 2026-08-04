@@ -702,6 +702,7 @@ class ClearMap3 {
             'geocoded_address'   => isset( $_POST['geocoded_address'] ) ? sanitize_text_field( wp_unslash( $_POST['geocoded_address'] ) ) : '',
             'geocoding_precision'=> isset( $_POST['geocoding_precision'] ) ? sanitize_text_field( wp_unslash( $_POST['geocoding_precision'] ) ) : '',
             'address_override'   => isset( $_POST['address_override'] ) && '1' === $_POST['address_override'] ? '1' : '',
+            'gallery'            => isset( $_POST['gallery'] ) ? $this->sanitize_gallery_urls( wp_unslash( $_POST['gallery'] ) ) : array(),
         );
 
         // Validate required fields.
@@ -812,6 +813,30 @@ class ClearMap3 {
                 );
             }
         }
+    }
+
+    /**
+     * Decode and sanitize a JSON-encoded array of gallery image URLs.
+     *
+     * @param string $raw_json Raw (unslashed) JSON string from POST.
+     * @return array Sanitized list of image URLs.
+     */
+    private function sanitize_gallery_urls( $raw_json ) {
+        $decoded = json_decode( $raw_json, true );
+
+        if ( ! is_array( $decoded ) ) {
+            return array();
+        }
+
+        $urls = array();
+        foreach ( $decoded as $url ) {
+            $url = esc_url_raw( $url );
+            if ( ! empty( $url ) ) {
+                $urls[] = $url;
+            }
+        }
+
+        return array_values( $urls );
     }
 
     /**
@@ -1149,9 +1174,12 @@ class ClearMap3 {
                 $counter++;
             }
 
+            $icon = isset( $_POST['icon'] ) ? esc_url_raw( wp_unslash( $_POST['icon'] ) ) : '';
+
             $categories[ $key ] = array(
                 'name'  => $name,
                 'color' => $color,
+                'icon'  => $icon,
             );
 
             // Initialize empty POIs array for new category.
@@ -1176,9 +1204,17 @@ class ClearMap3 {
                 wp_send_json_error( 'Category not found' );
             }
 
+            // Preserve the existing icon if none was posted (back-compat with
+            // callers that don't send the field); an explicit empty string
+            // posted from the modal's "Remove" button still clears it.
+            $icon = isset( $_POST['icon'] )
+                ? esc_url_raw( wp_unslash( $_POST['icon'] ) )
+                : ( $categories[ $category_key ]['icon'] ?? '' );
+
             $categories[ $category_key ] = array(
                 'name'  => $name,
                 'color' => $color,
+                'icon'  => $icon,
             );
 
             update_option( 'clear_map3_categories', $categories );

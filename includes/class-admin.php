@@ -751,7 +751,7 @@ class Clear_Map3_Admin
             <?php foreach ($categories as $key => $category) :
                 $poi_count = isset($pois[$key]) ? count($pois[$key]) : 0;
                 ?>
-                <div class="category-card" data-category-key="<?php echo esc_attr($key); ?>">
+                <div class="category-card" data-category-key="<?php echo esc_attr($key); ?>" data-icon="<?php echo esc_attr($category['icon'] ?? ''); ?>">
                     <div class="category-card-header">
                         <span class="category-drag-handle dashicons dashicons-move"></span>
                         <span class="category-color-swatch" style="background-color: <?php echo esc_attr($category['color']); ?>;"></span>
@@ -993,6 +993,14 @@ class Clear_Map3_Admin
                                     </div>
                                 </div>
                             </div>
+                            <div class="modal-field">
+                                <label>Gallery</label>
+                                <input type="hidden" id="poi-gallery" name="gallery" value="[]" />
+                                <div class="cm3-gallery-strip" id="poi-gallery-strip"></div>
+                                <button type="button" class="button" id="poi-gallery-add-btn">
+                                    <span class="dashicons dashicons-images-alt2" style="vertical-align: text-bottom;"></span> Add Images
+                                </button>
+                            </div>
                         </div>
 
                         <!-- Location Section -->
@@ -1076,6 +1084,17 @@ class Clear_Map3_Admin
                             <label for="category-color">Color</label>
                             <input type="text" id="category-color" name="color" class="color-picker" value="#D4A574" />
                         </div>
+                        <div class="modal-field">
+                            <label>Icon (optional)</label>
+                            <div class="media-upload-field">
+                                <input type="hidden" id="category-icon" name="icon" value="" />
+                                <div class="media-preview" id="category-icon-preview">
+                                    <span class="dashicons dashicons-tag no-media"></span>
+                                </div>
+                                <button type="button" class="button media-upload-btn" data-target="category-icon">Select Icon</button>
+                                <button type="button" class="button media-remove-btn" data-target="category-icon" style="display:none;">Remove</button>
+                            </div>
+                        </div>
                     </form>
                 </div>
                 <div class="modal-footer">
@@ -1139,81 +1158,6 @@ class Clear_Map3_Admin
             </div>
         </div>
         <?php
-    }
-
-    private function render_categories()
-    {
-        $categories = get_option('clear_map3_categories', array());
-
-        foreach ($categories as $key => $category) {
-            echo '<div class="category-row" data-key="' . esc_attr($key) . '">';
-            echo '<input type="text" name="clear_map3_categories[' . esc_attr($key) . '][name]" value="' . esc_attr($category['name']) . '" placeholder="Category Name" />';
-            echo '<input type="text" name="clear_map3_categories[' . esc_attr($key) . '][color]" value="' . esc_attr($category['color']) . '" class="color-picker" />';
-            echo '<button type="button" class="button remove-category">Remove</button>';
-            echo '</div>';
-        }
-    }
-
-    private function render_pois()
-    {
-        $pois = get_option('clear_map3_pois', array());
-        $categories = get_option('clear_map3_categories', array());
-
-        foreach ($categories as $cat_key => $category) {
-            echo '<h3>' . esc_html($category['name']) . '</h3>';
-            echo '<div class="poi-category" data-category="' . esc_attr($cat_key) . '">';
-
-            if (isset($pois[$cat_key])) {
-                foreach ($pois[$cat_key] as $index => $poi) {
-                    $this->render_poi_row($cat_key, $index, $poi);
-                }
-            }
-
-            echo '<button type="button" class="button add-poi" data-category="' . esc_attr($cat_key) . '">Add POI</button>';
-            echo '</div>';
-        }
-    }
-
-    private function render_poi_row($category, $index, $poi)
-    {
-        echo '<div class="poi-row" data-category="' . esc_attr($category) . '" data-index="' . esc_attr($index) . '">';
-        echo '<input type="text" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][name]" value="' . esc_attr($poi['name']) . '" placeholder="POI Name" />';
-        echo '<input type="text" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][address]" value="' . esc_attr($poi['address']) . '" placeholder="Address" />';
-        echo '<textarea name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][description]" placeholder="Description">' . esc_textarea($poi['description']) . '</textarea>';
-        echo '<input type="url" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][website]" value="' . esc_attr($poi['website']) . '" placeholder="Website URL" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][photo]" value="' . esc_attr($poi['photo']) . '" class="poi-photo-url" />';
-
-        // Photo thumbnail preview.
-        $has_photo = ! empty( $poi['photo'] );
-        echo '<div class="poi-photo-preview' . ( $has_photo ? ' has-photo' : '' ) . '" title="Photo">';
-        if ( $has_photo ) {
-            echo '<img src="' . esc_url( $poi['photo'] ) . '" alt="" />';
-        }
-        echo '</div>';
-
-        // Logo field and preview.
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][logo]" value="' . esc_attr( $poi['logo'] ?? '' ) . '" class="poi-logo-url" />';
-        $has_logo = ! empty( $poi['logo'] );
-        echo '<div class="poi-logo-preview' . ( $has_logo ? ' has-photo' : '' ) . '" title="Logo">';
-        if ( $has_logo ) {
-            echo '<img src="' . esc_url( $poi['logo'] ) . '" alt="" />';
-        }
-        echo '</div>';
-
-        // Preserve coordinate and geocoding data as hidden fields
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][lat]" value="' . esc_attr($poi['lat'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][lng]" value="' . esc_attr($poi['lng'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][coordinate_source]" value="' . esc_attr($poi['coordinate_source'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][needs_geocoding]" value="' . esc_attr($poi['needs_geocoding'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][reverse_geocoded]" value="' . esc_attr($poi['reverse_geocoded'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][geocoded_address]" value="' . esc_attr($poi['geocoded_address'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][geocoding_precision]" value="' . esc_attr($poi['geocoding_precision'] ?? '') . '" />';
-        echo '<input type="hidden" name="clear_map3_pois[' . esc_attr($category) . '][' . esc_attr($index) . '][address_override]" value="' . esc_attr($poi['address_override'] ?? '') . '" />';
-
-        echo '<button type="button" class="button upload-photo">Photo</button>';
-        echo '<button type="button" class="button upload-logo">Logo</button>';
-        echo '<button type="button" class="button remove-poi">Remove</button>';
-        echo '</div>';
     }
 
     private function render_activity_log()
