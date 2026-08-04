@@ -47,8 +47,13 @@
     position: absolute;
     top: 16px;
     left: 16px;
-    width: 340px;
-    max-width: calc(100% - 32px);
+    /* Content-driven width: as wide as the chip grid needs (both columns,
+       full one-line labels), never a fixed 340px — with a floor so it
+       doesn't look cramped when there are few/short categories, and a
+       ceiling so it can't swallow the map on a narrow embed. */
+    width: fit-content;
+    min-width: 340px;
+    max-width: min(560px, calc(100% - 32px));
     max-height: calc(100% - 32px);
     background: #FBF8F1;
     border-radius: 14px;
@@ -121,10 +126,13 @@
     display: none;
 }
 
-/* Chip grid */
+/* Chip grid — each column sizes to its own widest chip (max-content), but
+   can still be compressed by the grid algorithm if the panel's max-width
+   cap is hit (min 0), which is what lets long labels ellipsize below
+   instead of forcing a horizontal scrollbar. */
 .cm3-chip-grid {
     display: grid;
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(2, minmax(0, max-content));
     gap: 10px;
     margin-bottom: 6px;
 }
@@ -133,6 +141,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    min-width: 0;
     padding: 10px 12px;
     border: 1px solid rgba(0, 0, 0, 0.08);
     border-radius: 10px;
@@ -759,6 +768,7 @@
         right: 10px;
         bottom: 10px;
         width: auto;
+        min-width: 0; /* the desktop 340px floor would overflow a narrow phone's 10px/10px margins */
         max-width: none;
         max-height: 70vh;
         border-radius: 16px;

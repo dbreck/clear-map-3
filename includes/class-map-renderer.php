@@ -376,7 +376,7 @@ class Clear_Map3_Renderer {
 
 							<div class="cm3-chip-grid">
 								<?php foreach ( $categories as $cat_key => $category ) : ?>
-									<button class="cm3-chip" type="button" data-category="<?php echo esc_attr( $cat_key ); ?>" style="--chip-color: <?php echo esc_attr( $category['color'] ); ?>;">
+									<button class="cm3-chip" type="button" data-category="<?php echo esc_attr( $cat_key ); ?>" title="<?php echo esc_attr( $category['name'] ); ?>" style="--chip-color: <?php echo esc_attr( $category['color'] ); ?>;">
 										<?php if ( ! empty( $category['icon'] ) ) : ?>
 											<img class="cm3-chip-icon" src="<?php echo esc_url( $category['icon'] ); ?>" alt="" loading="lazy" />
 										<?php else : ?>
