@@ -15,6 +15,11 @@ class ClearMap3 {
     this.lightboxOpen = false
     this._mobileDrawerInitialized = false
 
+    // XO-style hover card state (filter-panel POI row hover)
+    this._hoverCardTimer = null
+    this._hoverCardPoiId = null
+    this._hoverCardCoords = null
+
     this.init()
   }
 
@@ -29,6 +34,7 @@ class ClearMap3 {
     this.createMap()
     this.setupFilters()
     this.setupDetailPanel()
+    this.setupHoverCard()
     this.addBuildingMarker()
     this.setupMobileDrawer()
   }
@@ -437,7 +443,10 @@ class ClearMap3 {
     this.map.on("click", (e) => {
       const layers = ["unclustered-point", "clusters"].filter((id) => this.map.getLayer(id))
       const features = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : []
-      if (features.length === 0) this.closeDetailPanel()
+      if (features.length === 0) {
+        this.closeDetailPanel()
+        this.hideHoverCard()
+      }
     })
   }
 
@@ -589,6 +598,119 @@ class ClearMap3 {
     this.map.setPaintProperty("unclustered-point", "circle-radius", 8)
   }
 
+  // ---- XO-style hover card (filter-panel POI row hover) --------------------
+
+  /**
+   * Register the persistent map listeners that keep the hover card tracking
+   * the pin while it's open, and hide it the moment the user starts driving
+   * the map themselves (our own hover-card easeTo doesn't fire dragstart/
+   * zoomstart, so this doesn't self-cancel).
+   */
+  setupHoverCard() {
+    if (!this.map) return
+
+    this.map.on("move", () => {
+      if (this._hoverCardPoiId && this._hoverCardCoords) this.positionHoverCard(this._hoverCardCoords)
+    })
+    this.map.on("dragstart", () => this.hideHoverCard())
+    this.map.on("zoomstart", () => this.hideHoverCard())
+  }
+
+  /**
+   * Debounce hover intent (~150ms) so scrolling the POI list doesn't
+   * machine-gun map.easeTo calls. Desktop + hover-capable pointers only.
+   */
+  scheduleHoverCard(poiId) {
+    clearTimeout(this._hoverCardTimer)
+
+    if (this.getBreakpoint() === "mobile") return
+    if (!window.matchMedia || !window.matchMedia("(hover: hover)").matches) return
+
+    this._hoverCardTimer = setTimeout(() => {
+      this.showHoverCard(poiId)
+    }, 150)
+  }
+
+  cancelHoverCard() {
+    clearTimeout(this._hoverCardTimer)
+    this.hideHoverCard()
+  }
+
+  showHoverCard(poiId) {
+    const [catKey, idx] = poiId.split("-")
+    const poi = this.data.pois?.[catKey]?.[parseInt(idx, 10)]
+    if (!poi || !poi.lng || !poi.lat) return
+
+    const coordinates = [poi.lng, poi.lat]
+    this._hoverCardPoiId = poiId
+    this._hoverCardCoords = coordinates
+
+    // Slide the map to the pin — no zoom/pitch change.
+    this.map.easeTo({ center: coordinates, duration: 700 })
+
+    const cardEl = this.getHoverCardEl()
+    const image = poi.photo || poi.logo || ""
+
+    cardEl.innerHTML = `
+      ${image ? `<div class="cm3-hover-card-img"><img src="${this.escapeHtml(image)}" alt="" loading="lazy" /></div>` : ""}
+      <div class="cm3-hover-card-body">
+        <div class="cm3-hover-card-name">${this.escapeHtml(poi.name || "")}</div>
+        ${poi.address ? `<div class="cm3-hover-card-address">${this.escapeHtml(poi.address)}</div>` : ""}
+      </div>
+    `
+    cardEl.classList.add("open")
+    this.positionHoverCard(coordinates)
+  }
+
+  hideHoverCard() {
+    this._hoverCardPoiId = null
+    this._hoverCardCoords = null
+    const cardEl = document.querySelector(`[data-map-id="${this.containerId}"] .cm3-hover-card`)
+    if (cardEl) cardEl.classList.remove("open")
+  }
+
+  getHoverCardEl() {
+    const mapRegion = document.querySelector(`[data-map-id="${this.containerId}"] .cm3-map-region`)
+    if (!mapRegion) return null
+
+    let cardEl = mapRegion.querySelector(".cm3-hover-card")
+    if (!cardEl) {
+      cardEl = document.createElement("div")
+      cardEl.className = "cm3-hover-card"
+      mapRegion.appendChild(cardEl)
+    }
+    return cardEl
+  }
+
+  /**
+   * Project the pin to container coordinates and place the card beside it,
+   * flipping to the other side (and clamping vertically) near the edges.
+   */
+  positionHoverCard(coordinates) {
+    const cardEl = this.getHoverCardEl()
+    const mapRegion = document.querySelector(`[data-map-id="${this.containerId}"] .cm3-map-region`)
+    if (!cardEl || !mapRegion || !cardEl.classList.contains("open")) return
+
+    const point = this.map.project(coordinates)
+    const regionRect = mapRegion.getBoundingClientRect()
+    const cardRect = cardEl.getBoundingClientRect()
+    const cardWidth = cardRect.width || 200
+    const cardHeight = cardRect.height || 170
+    const margin = 14
+    const gap = 16
+
+    const flip = point.x + gap + cardWidth > regionRect.width - margin
+    let left = flip ? point.x - gap - cardWidth : point.x + gap
+    left = Math.max(margin, Math.min(left, regionRect.width - cardWidth - margin))
+
+    let top = point.y - cardHeight / 2
+    top = Math.max(margin, Math.min(top, regionRect.height - cardHeight - margin))
+
+    cardEl.style.left = `${left}px`
+    cardEl.style.top = `${top}px`
+    cardEl.classList.toggle("cm3-hover-card--flip", flip)
+  }
+
   /**
    * Get the current/target width of the POI detail panel in px, used to pad
    * the map viewport so a POI stays visually centered when the overlay panel opens.
@@ -610,6 +732,8 @@ class ClearMap3 {
 
     const panelEl = document.getElementById(this.containerId + "-detail")
     if (!panelEl) return
+
+    this.hideHoverCard()
 
     panelEl.querySelector(".cm3-detail-name").textContent = poi.name || ""
 
@@ -640,8 +764,11 @@ class ClearMap3 {
       directionsEl.style.display = "none"
     }
 
-    const images = poi.gallery && poi.gallery.length ? poi.gallery : poi.photo ? [poi.photo] : poi.logo ? [poi.logo] : []
-    this.setupCarousel(panelEl, images, poi.name)
+    const hasGallery = poi.gallery && poi.gallery.length
+    const hasPhoto = !hasGallery && poi.photo
+    const isLogoFallback = !hasGallery && !hasPhoto && !!poi.logo
+    const images = hasGallery ? poi.gallery : hasPhoto ? [poi.photo] : isLogoFallback ? [poi.logo] : []
+    this.setupCarousel(panelEl, images, poi.name, isLogoFallback)
 
     panelEl.classList.add("open")
     panelEl.setAttribute("aria-hidden", "false")
@@ -710,13 +837,17 @@ class ClearMap3 {
 
   // ---- Carousel -----------------------------------------------------------
 
-  setupCarousel(panelEl, images, altText) {
+  setupCarousel(panelEl, images, altText, isLogoFallback) {
     const carouselEl = panelEl.querySelector(".cm3-carousel")
     const track = carouselEl.querySelector(".cm3-carousel-track")
     const prevBtn = carouselEl.querySelector(".cm3-carousel-prev")
     const nextBtn = carouselEl.querySelector(".cm3-carousel-next")
     const expandBtn = carouselEl.querySelector(".cm3-carousel-expand")
     const countEl = carouselEl.querySelector(".cm3-carousel-count")
+
+    // Logo fallback images must not be crop-mangled: contain + padding on a
+    // neutral background instead of the usual edge-to-edge cover treatment.
+    carouselEl.classList.toggle("cm3-carousel--logo", !!isLogoFallback)
 
     if (!images.length) {
       carouselEl.style.display = "none"
@@ -925,6 +1056,8 @@ class ClearMap3 {
     // Category chips: click selects/deselects a category and opens/closes its POI list
     filtersEl.querySelectorAll(".cm3-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
+        this.cancelHoverCard()
+
         const catKey = chip.dataset.category
         const isCurrentlyFiltered = this.filteredCategory === catKey
         const listEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${catKey}"]`)
@@ -963,12 +1096,22 @@ class ClearMap3 {
       })
     })
 
-    // POI rows: hover highlights the pin, click flies to it and opens the detail panel
+    // POI rows: hover highlights the pin + shows the XO-style hover card
+    // (which also slides the map to it), click flies to it and opens the
+    // detail panel
     filtersEl.querySelectorAll(".cm3-poi-row").forEach((row) => {
-      row.addEventListener("mouseenter", () => this.highlightPoi(row.dataset.poi))
-      row.addEventListener("mouseleave", () => this.unhighlightPoi())
+      row.addEventListener("mouseenter", () => {
+        this.highlightPoi(row.dataset.poi)
+        this.scheduleHoverCard(row.dataset.poi)
+      })
+      row.addEventListener("mouseleave", () => {
+        this.unhighlightPoi()
+        this.cancelHoverCard()
+      })
 
       row.addEventListener("click", () => {
+        this.cancelHoverCard()
+
         const poiId = row.dataset.poi
         const [catKey, idx] = poiId.split("-")
         const poi = this.data.pois[catKey]?.[parseInt(idx, 10)]

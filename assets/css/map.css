@@ -231,9 +231,13 @@
 }
 
 .cm3-poi-thumb img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    /* !important defeats host-theme global img resets (e.g. height:auto)
+       that would otherwise letterbox the photo inside the circle. */
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
     display: block;
 }
 
@@ -262,6 +266,87 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* ============================================
+   XO-style hover card — floats near the pin when hovering a POI row
+   in the open list. Positioned in JS (left/top px against .cm3-map-region).
+   Desktop + hover-capable pointers only (gated in JS); doesn't intercept
+   pointer events so it can never steal the row's mouseleave.
+   ============================================ */
+.cm3-hover-card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 200px;
+    background: #fff;
+    border-radius: 12px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18);
+    overflow: hidden;
+    z-index: 850;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateY(4px);
+    transition: opacity 0.15s ease, transform 0.15s ease;
+    font-family: 'Area Normal', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.cm3-hover-card.open {
+    opacity: 1;
+    transform: translateY(0);
+}
+
+/* Caret pointing at the pin — left edge by default, right edge when flipped */
+.cm3-hover-card::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -6px;
+    width: 12px;
+    height: 12px;
+    background: #fff;
+    transform: translateY(-50%) rotate(45deg);
+    box-shadow: -2px 2px 4px rgba(0, 0, 0, 0.06);
+}
+
+.cm3-hover-card--flip::before {
+    left: auto;
+    right: -6px;
+    box-shadow: 2px -2px 4px rgba(0, 0, 0, 0.06);
+}
+
+.cm3-hover-card-img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    overflow: hidden;
+    background: #eee;
+}
+
+.cm3-hover-card-img img {
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
+    display: block;
+}
+
+.cm3-hover-card-body {
+    padding: 10px 12px 12px;
+}
+
+.cm3-hover-card-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    line-height: 1.3;
+    margin-bottom: 2px;
+}
+
+.cm3-hover-card-address {
+    font-size: 11.5px;
+    color: #888;
+    line-height: 1.3;
 }
 
 /* ============================================
@@ -426,7 +511,7 @@
 .cm3-carousel {
     position: relative;
     width: 100%;
-    aspect-ratio: 4 / 3;
+    aspect-ratio: 16 / 10;
     background: #eee;
     overflow: hidden;
     flex: 0 0 auto;
@@ -434,6 +519,7 @@
 
 .cm3-carousel-track {
     display: flex;
+    width: 100%;
     height: 100%;
     transition: transform 0.3s ease;
     touch-action: pan-y;
@@ -441,14 +527,34 @@
 
 .cm3-carousel-slide {
     flex: 0 0 100%;
+    width: 100%;
     height: 100%;
 }
 
 .cm3-carousel-slide img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
+    /* !important defeats host-theme global img resets (e.g. height:auto)
+       that would otherwise shrink the photo to the top of the slide. */
+    width: 100% !important;
+    height: 100% !important;
+    max-width: none !important;
+    object-fit: cover !important;
+    object-position: center !important;
     display: block;
+}
+
+/* Logo fallback (no gallery, no photo): must not be crop-mangled — contain
+   the logo with breathing room on a neutral background instead. */
+.cm3-carousel--logo {
+    background: #f4f3ef;
+}
+
+.cm3-carousel--logo .cm3-carousel-slide img {
+    width: calc(100% - 48px) !important;
+    height: calc(100% - 48px) !important;
+    max-width: none !important;
+    margin: 24px;
+    object-fit: contain !important;
+    object-position: center !important;
 }
 
 .cm3-carousel-count {
@@ -636,6 +742,12 @@
 @media (max-width: 768px) {
     .clear-map-3-container {
         min-height: 360px;
+    }
+
+    /* Hover card is desktop/hover-capable only — belt-and-suspenders
+       against a card left open across a resize into this breakpoint. */
+    .cm3-hover-card {
+        display: none !important;
     }
 
     /* Filter panel becomes a bottom sheet, peeking via the same .collapsed
