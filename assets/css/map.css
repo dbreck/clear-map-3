@@ -14,101 +14,74 @@
     border-radius: 0;
 }
 
-/* Filter Panel */
-.clear-map-3-filters {
+/* ============================================
+   Stage layout: map region + POI detail panel
+   The filter panel floats absolutely over .cm3-map-region regardless of
+   mode; the detail panel either overlays it (position:absolute) or pushes
+   it (a real flex sibling that shrinks .cm3-map-region), per data-panel-mode
+   on the outer container.
+   ============================================ */
+.cm3-stage {
+    position: relative;
+    display: flex;
+    width: 100%;
+    height: 100%;
+}
+
+.cm3-map-region {
+    position: relative;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 100%;
+}
+
+.cm3-map-region .clear-map-3 {
+    width: 100%;
+    height: 100%;
+}
+
+/* ============================================
+   Filter Panel — floating chip-grid card
+   ============================================ */
+.cm3-filter-panel {
     position: absolute;
-    top: 0;
-    left: 40px;
-    width: 320px; /* Default, overridden by inline style */
-    min-width: 200px;
-    max-width: 90%;
+    top: 16px;
+    left: 16px;
+    width: 340px;
+    max-width: calc(100% - 32px);
+    max-height: calc(100% - 32px);
     background: #FBF8F1;
-    border: 1px solid rgba(212, 165, 116, 0.2);
-    border-radius: 0;
-    padding: 0;
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-    z-index: 1000;
-    max-height: 100%;
+    border-radius: 14px;
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.15);
+    z-index: 900;
     overflow: hidden;
-    transition: all 0.3s ease;
     display: flex;
     flex-direction: column;
-    align-items: stretch;
+    font-family: 'Area Normal', -apple-system, BlinkMacSystemFont, sans-serif;
 }
 
-.clear-map-3-filters.collapsed .filters-content {
-    display: none;
-}
-
-/* Collapsed panel hugs its header even when an explicit filters_height is set
-   (the renderer/JS write inline height + max-height, which would otherwise
-   hold the emptied panel open at full size). !important outranks the inline
-   styles; expanding re-applies them untouched. */
-.clear-map-3-filters.collapsed {
-    height: auto !important;
-    max-height: none !important;
-}
-
-/* Transparent background - remove shadow and border */
-.clear-map-3-filters.bg-transparent {
-    box-shadow: none;
-    border: none;
-}
-
-.clear-map-3-filters.bg-transparent .filters-header {
-    background: transparent;
-    border-bottom: none;
-}
-
-/* Frosted glass panel effect */
-.clear-map-3-filters.filters-frosted {
+.cm3-filter-panel.cm3-panel-frosted {
     background: rgba(251, 248, 241, 0.75);
     backdrop-filter: blur(12px);
     -webkit-backdrop-filter: blur(12px);
-    border: 1px solid rgba(255, 255, 255, 0.3);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08);
 }
 
-.clear-map-3-filters.filters-frosted .filters-header {
-    background: transparent;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.3);
-}
-
-.clear-map-3-filters.filters-frosted .filter-category {
-    border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-}
-
-/* Frosted + transparent - allow custom bg color to show through */
-.clear-map-3-filters.filters-frosted.bg-transparent {
-    background: rgba(255, 255, 255, 0.15);
-}
-
-.filters-header {
+.cm3-filter-header {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 20px 24px;
-    border-bottom: 1px solid rgba(212, 165, 116, 0.15);
-    background: #FBF8F1;
+    padding: 16px 18px;
+    flex-shrink: 0;
 }
 
-.filters-header h3 {
-    margin: 0;
-    font-size: 16px;
-    font-weight: 600;
-    color: #333;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-}
-
-/* The map's "The Area" heading carries a class so its heading LEVEL can be set
-   for a valid document outline (WCAG 1.3.1) independent of its appearance. The
-   !important keeps it a compact panel label regardless of the host theme's hN
-   font-size rules (e.g. Salient child themes set h2 font-size !important, which
-   would otherwise blow this title up to multi-line heading size). */
-.filters-header .filters-title {
+/* The panel heading carries a class so its heading LEVEL can be set for a
+   valid document outline (WCAG 1.3.1) independent of its appearance. The
+   !important keeps it a compact panel label regardless of the host theme's
+   hN font-size rules (e.g. Salient child themes set h2 font-size !important,
+   which would otherwise blow this title up to multi-line heading size). */
+.cm3-filter-title {
     margin: 0 !important;
-    font-size: 16px !important;
+    font-size: 15px !important;
     line-height: 1.3 !important;
     font-weight: 600 !important;
     color: #333 !important;
@@ -116,165 +89,501 @@
     text-transform: uppercase !important;
 }
 
-.toggle-filters {
+.cm3-filter-toggle {
     background: none;
     border: none;
     cursor: pointer;
     padding: 4px;
     color: #666;
-    transition: transform 0.2s ease;
+    flex-shrink: 0;
+    transition: transform 0.2s ease, color 0.2s ease;
 }
 
-.toggle-filters:hover {
+.cm3-filter-toggle:hover {
     color: #333;
 }
 
-.clear-map-3-filters.collapsed .toggle-filters {
+.cm3-filter-panel.collapsed .cm3-filter-toggle {
     transform: rotate(180deg);
 }
 
-.filters-content {
-    padding: 0;
-    max-height: 400px;
+.cm3-filter-panel.collapsed .cm3-filter-body {
+    display: none;
+}
+
+.cm3-filter-body {
+    padding: 0 18px 18px;
     overflow-y: auto;
     flex: 1 1 auto;
 }
 
-/* When container has explicit height, let content fill available space */
-.clear-map-3-filters[style*="height:"] .filters-content {
-    max-height: none;
+.cm3-drag-handle {
+    display: none;
 }
 
-/* Category Styles */
-.filter-category {
-    border-bottom: 1px solid rgba(212, 165, 116, 0.1);
-    transition: opacity 0.2s ease;
+/* Chip grid */
+.cm3-chip-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 6px;
 }
 
-.filter-category.inactive {
-    opacity: 0.5;
-}
-
-.category-header {
+.cm3-chip {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 16px 24px;
+    gap: 8px;
+    padding: 10px 12px;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: 10px;
+    background: #fff;
     cursor: pointer;
-    transition: background-color 0.2s ease;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    color: #333;
+    text-align: left;
+    transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
-.category-header:hover {
-    background: rgba(212, 165, 116, 0.05);
+.cm3-chip:hover {
+    border-color: rgba(0, 0, 0, 0.18);
 }
 
-.category-toggle {
+.cm3-filter-panel.cm3-chips-frosted .cm3-chip {
+    background: rgba(255, 255, 255, 0.4);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.cm3-chip-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--chip-color, #888);
+    flex-shrink: 0;
+}
+
+.cm3-chip-icon {
+    width: 18px;
+    height: 18px;
+    object-fit: contain;
+    flex-shrink: 0;
+}
+
+.cm3-chip-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.cm3-chip.active {
+    background: var(--chip-color, #888);
+    border-color: var(--chip-color, #888);
+    color: #fff;
+}
+
+.cm3-chip.active .cm3-chip-dot {
+    background: #fff;
+}
+
+.cm3-chip.active .cm3-chip-icon {
+    filter: brightness(0) invert(1);
+}
+
+/* POI list accordion (one per category, opened by its chip) */
+.cm3-poi-list {
+    height: 0;
+    overflow: hidden;
+    transition: height 0.3s ease; /* fallback when GSAP is unavailable; GSAP normally drives this inline */
+}
+
+.cm3-poi-row {
     display: flex;
     align-items: center;
     gap: 12px;
-    flex: 1;
+    width: 100%;
+    padding: 8px;
+    margin: 2px 0;
+    background: none;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-family: inherit;
+    text-align: left;
+    transition: background-color 0.15s ease;
 }
 
-.category-icon {
-    position: relative;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 12px;
-    height: 12px;
+.cm3-poi-row:hover,
+.cm3-poi-row.active {
+    background: rgba(0, 0, 0, 0.05);
 }
 
-.category-dot {
-    width: 12px;
-    height: 12px;
+.cm3-poi-thumb {
+    width: 44px;
+    height: 44px;
     border-radius: 50%;
-    transition: opacity 0.2s ease, transform 0.2s ease;
+    flex-shrink: 0;
+    overflow: hidden;
+    background: var(--thumb-color, #ccc);
 }
 
-.category-dot:hover {
-    transform: scale(1.2);
-}
-
-.category-x {
-    position: absolute;
-    font-size: 14px;
-    font-weight: bold;
-    line-height: 1;
-    opacity: 0;
-    transition: opacity 0.2s ease;
-    display: none;
-}
-
-/* Filtered state - show X, hide dot */
-.category-icon.filtered .category-dot {
-    opacity: 0;
-    display: none;
-}
-
-.category-icon.filtered .category-x {
-    opacity: 1;
+.cm3-poi-thumb img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
     display: block;
 }
 
-.category-name {
-    font-size: 14px;
-    font-weight: 500;
+.cm3-poi-thumb--empty {
+    opacity: 0.85;
+}
+
+.cm3-poi-text {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1;
+}
+
+.cm3-poi-name {
+    font-size: 13.5px;
+    font-weight: 600;
     color: #333;
-    letter-spacing: 0.3px;
-    text-transform: uppercase;
+    line-height: 1.3;
 }
 
-.category-expand {
-    background: none;
+.cm3-poi-address {
+    font-size: 12px;
+    color: #888;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+/* ============================================
+   POI Detail Panel — overlay or push, per data-panel-mode
+   ============================================ */
+.cm3-detail-panel {
+    position: absolute;
+    top: 0;
+    right: 0;
+    height: 100%;
+    width: clamp(320px, 40%, 480px);
+    background: #fff;
+    box-shadow: -6px 0 30px rgba(0, 0, 0, 0.15);
+    display: flex;
+    flex-direction: column;
+    z-index: 950;
+    overflow: hidden;
+    opacity: 0;
+    transform: translateX(100%);
+    transition: transform 0.35s ease, opacity 0.3s ease;
+    font-family: 'Area Normal', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.cm3-detail-panel.open {
+    transform: translateX(0);
+    opacity: 1;
+}
+
+/* Push mode: the panel is a real flex sibling of .cm3-map-region and
+   animates its own width, shrinking the map region alongside it. */
+.clear-map-3-container[data-panel-mode="push"] .cm3-detail-panel {
+    position: relative;
+    top: auto;
+    right: auto;
+    height: auto;
+    flex: 0 0 0;
+    width: 0;
+    min-width: 0;
+    transform: none;
+    transition: flex-basis 0.35s ease, width 0.35s ease, opacity 0.3s ease;
+}
+
+.clear-map-3-container[data-panel-mode="push"] .cm3-detail-panel.open {
+    flex: 0 0 clamp(320px, 40%, 480px);
+    width: clamp(320px, 40%, 480px);
+}
+
+.cm3-detail-close {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.92);
     border: none;
-    cursor: pointer;
-    padding: 4px;
-    color: #666;
-    transition: transform 0.2s ease;
-}
-
-.category-expand.expanded {
-    transform: rotate(90deg);
-}
-
-/* POI List Styles */
-.category-pois {
-    padding: 0 24px 16px;
-    background: rgba(245, 245, 240, 0.3);
-}
-
-.poi-item {
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 0;
+    justify-content: center;
+    color: #333;
     cursor: pointer;
-    transition: opacity 0.2s ease;
+    z-index: 5;
+    transition: background-color 0.15s ease, transform 0.15s ease;
 }
 
-.poi-item:hover {
-    opacity: 0.7;
+.cm3-detail-close:hover {
+    background: #333;
+    color: #fff;
+    transform: scale(1.05);
 }
 
-.poi-item.inactive {
-    opacity: 0.4;
+.cm3-detail-edge {
+    position: absolute;
+    top: 50%;
+    left: -18px;
+    transform: translateY(-50%);
+    width: 22px;
+    height: 52px;
+    border-radius: 8px 0 0 8px;
+    background: #fff;
+    border: none;
+    box-shadow: -2px 0 8px rgba(0, 0, 0, 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #666;
+    cursor: pointer;
 }
 
-.poi-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    transition: transform 0.2s ease;
+.cm3-detail-edge:hover {
+    color: #333;
 }
 
-.poi-dot:hover {
-    transform: scale(1.3);
+.cm3-detail-drag-handle {
+    display: none;
 }
 
-.poi-name {
+.cm3-detail-content {
+    padding: 20px 22px 26px;
+    overflow-y: auto;
+    flex: 1 1 auto;
+}
+
+.cm3-detail-name {
+    margin: 0 0 6px;
+    font-size: 19px;
+    font-weight: 600;
+    color: #333;
+}
+
+.cm3-detail-address {
     font-size: 13px;
-    color: #555;
-    line-height: 1.3;
+    color: #777;
+    margin-bottom: 14px;
+}
+
+.cm3-detail-desc {
+    font-size: 14px;
+    line-height: 1.6;
+    color: #444;
+    margin-bottom: 18px;
+    white-space: pre-line;
+}
+
+.cm3-detail-website {
+    display: inline-block;
+    font-size: 13px;
+    color: #2271b1;
+    text-decoration: none;
+    margin-bottom: 18px;
+}
+
+.cm3-detail-website:hover {
+    text-decoration: underline;
+}
+
+.cm3-detail-directions {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 13px 18px;
+    background: #D4A574;
+    color: #fff;
+    border-radius: 6px;
+    font-size: 13.5px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+    text-decoration: none;
+    box-sizing: border-box;
+    transition: background-color 0.2s ease;
+}
+
+.cm3-detail-directions:hover {
+    background: #c2925f;
+}
+
+/* Carousel */
+.cm3-carousel {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    background: #eee;
+    overflow: hidden;
+    flex: 0 0 auto;
+}
+
+.cm3-carousel-track {
+    display: flex;
+    height: 100%;
+    transition: transform 0.3s ease;
+    touch-action: pan-y;
+}
+
+.cm3-carousel-slide {
+    flex: 0 0 100%;
+    height: 100%;
+}
+
+.cm3-carousel-slide img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+}
+
+.cm3-carousel-count {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    background: rgba(0, 0, 0, 0.6);
+    color: #fff;
+    font-size: 11px;
+    padding: 3px 9px;
+    border-radius: 20px;
+}
+
+.cm3-carousel-prev,
+.cm3-carousel-next,
+.cm3-carousel-expand {
+    position: absolute;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.88);
+    border: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #333;
+    cursor: pointer;
+    transition: background-color 0.15s ease;
+}
+
+.cm3-carousel-prev:hover,
+.cm3-carousel-next:hover,
+.cm3-carousel-expand:hover {
+    background: #fff;
+}
+
+.cm3-carousel-prev {
+    left: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.cm3-carousel-next {
+    right: 10px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.cm3-carousel-expand {
+    top: 10px;
+    right: 10px;
+    width: 30px;
+    height: 30px;
+}
+
+/* Fullscreen lightbox */
+.cm3-lightbox {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, 0.9);
+    z-index: 20000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+}
+
+.cm3-lightbox.open {
+    display: flex;
+}
+
+.cm3-lightbox-img {
+    max-width: 88vw;
+    max-height: 84vh;
+    object-fit: contain;
+}
+
+.cm3-lightbox-close,
+.cm3-lightbox-prev,
+.cm3-lightbox-next {
+    position: absolute;
+    background: rgba(255, 255, 255, 0.1);
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s ease;
+}
+
+.cm3-lightbox-close:hover,
+.cm3-lightbox-prev:hover,
+.cm3-lightbox-next:hover {
+    background: rgba(255, 255, 255, 0.2);
+}
+
+.cm3-lightbox-close {
+    top: 20px;
+    right: 20px;
+    width: 42px;
+    height: 42px;
+    border-radius: 50%;
+    font-size: 26px;
+    line-height: 1;
+}
+
+.cm3-lightbox-prev,
+.cm3-lightbox-next {
+    top: 50%;
+    transform: translateY(-50%);
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    font-size: 30px;
+    line-height: 1;
+}
+
+.cm3-lightbox-prev {
+    left: 20px;
+}
+
+.cm3-lightbox-next {
+    right: 20px;
+}
+
+.cm3-lightbox-count {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(255, 255, 255, 0.15);
+    color: #fff;
+    font-size: 12px;
+    padding: 4px 12px;
+    border-radius: 20px;
 }
 
 /* Building Marker */
@@ -322,296 +631,123 @@
 }
 
 /* ============================================
-   Filter Panel Appearance Variations
-   ============================================ */
-
-/* No Header */
-.clear-map-3-filters.no-header .filters-header {
-    display: none;
-}
-
-.clear-map-3-filters.no-header .filters-content {
-    padding-top: 8px;
-}
-
-/* No Items (hide expand buttons and POI lists) */
-.clear-map-3-filters.no-items .category-expand {
-    display: none;
-}
-
-.clear-map-3-filters.no-items .category-pois {
-    display: none !important;
-}
-
-.clear-map-3-filters.no-items .category-header {
-    cursor: pointer;
-}
-
-/* ============================================
-   Pills Style
-   ============================================ */
-.filter-style-pills .filters-content {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    padding: 20px 24px;
-}
-
-/* Pills with no header - add top padding */
-.filter-style-pills.no-header .filters-content {
-    padding-top: 50px;
-}
-
-.filter-style-pills .filter-category {
-    border-bottom: none;
-    margin: 0;
-}
-
-.filter-style-pills .category-header {
-    border: 2px solid var(--pill-border-color, #666666);
-    border-radius: 50px;
-    padding: 14px 28px;
-    background: var(--pill-bg-color, transparent);
-    justify-content: center;
-    transition: all 0.2s ease;
-}
-
-.filter-style-pills .category-header:hover {
-    background: var(--pill-bg-hover, rgba(0, 0, 0, 0.03));
-}
-
-/* Pill frosted glass background */
-.filter-style-pills.pills-frosted .category-header {
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
-    background: rgba(255, 255, 255, 0.35);
-}
-
-.filter-style-pills.pills-frosted .category-header:hover {
-    background: rgba(255, 255, 255, 0.5);
-}
-
-.filter-style-pills .category-toggle {
-    justify-content: center;
-    gap: 12px;
-}
-
-/* Hide colored dots in pill style */
-.filter-style-pills .category-icon {
-    display: none;
-}
-
-.filter-style-pills .category-name {
-    text-transform: none;
-    font-size: 16px;
-    font-weight: 500;
-    letter-spacing: 0.2px;
-    white-space: nowrap;
-}
-
-/* Expand button positioning in pills */
-.filter-style-pills .category-expand {
-    position: absolute;
-    right: 20px;
-}
-
-/* Active/filtered state for pills */
-.filter-style-pills .filter-category.filtered .category-header {
-    background: var(--pill-border-color, #666666);
-    border-color: var(--pill-border-color, #666666);
-}
-
-.filter-style-pills .filter-category.filtered .category-name {
-    color: #ffffff;
-}
-
-.filter-style-pills .filter-category.filtered .category-expand {
-    color: #ffffff;
-}
-
-/* Inactive state for pills */
-.filter-style-pills .filter-category.inactive .category-header {
-    opacity: 0.5;
-}
-
-/* POI list in pills style */
-.filter-style-pills .category-pois {
-    background: transparent;
-    padding: 12px 28px 0;
-    margin-top: -4px;
-}
-
-.filter-style-pills .poi-item {
-    padding: 10px 0;
-}
-
-/* Pills style with items - position header relative for absolute expand button */
-.filter-style-pills .category-header {
-    position: relative;
-}
-
-/* ============================================
    Mobile Responsive (max-width: 768px)
    ============================================ */
 @media (max-width: 768px) {
-    /* Mobile layout: stacked flex column */
     .clear-map-3-container {
-        display: flex;
-        flex-direction: column;
-        height: auto !important; /* Container auto, map element gets height */
-        min-height: auto;
+        min-height: 360px;
     }
 
-    /* Map element gets explicit height on mobile (set via JS) */
-    .clear-map-3 {
-        flex: 0 0 auto;
-        width: 100%;
-        height: 50vh; /* Default mobile height, overridden by JS */
-        min-height: 250px;
-        order: 1; /* Explicit order for flexbox positioning */
-    }
-
-    /* Filters flow naturally below map */
-    .clear-map-3-filters {
-        position: relative;
+    /* Filter panel becomes a bottom sheet, peeking via the same .collapsed
+       class the desktop chevron uses — here it's a translateY reveal
+       instead of a height collapse. */
+    .cm3-filter-panel {
         top: auto;
-        left: auto;
-        right: auto;
-        bottom: auto;
-        width: 100%;
-        max-width: 100%;
-        height: auto !important;
-        max-height: none !important;
-        overflow: visible !important; /* Allow POI lists to expand */
-        order: 2; /* Below map by default */
-        border-radius: 0;
-        box-shadow: none;
-        border-top: 1px solid rgba(212, 165, 116, 0.2);
-        border-bottom: none;
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        width: auto;
+        max-width: none;
+        max-height: 70vh;
+        border-radius: 16px;
     }
 
-    /* Allow filters content to expand naturally on mobile */
-    .clear-map-3-filters .filters-content {
-        max-height: none;
-        overflow: visible;
-    }
-
-    /* Mobile filters above map */
-    .clear-map-3-filters.mobile-filters-above {
-        order: 0; /* Before map (which has order: 1) */
-        border-top: none;
-        border-bottom: 1px solid rgba(212, 165, 116, 0.2);
-    }
-
-    /* Mobile filters below map (default) */
-    .clear-map-3-filters.mobile-filters-below {
-        order: 2;
-    }
-
-    /* Mobile filters hidden */
-    .clear-map-3-filters.mobile-filters-hidden {
+    .cm3-filter-panel.cm3-mobile-hidden {
         display: none !important;
     }
 
-    /* Mobile drawer mode - overlay on map */
-    .clear-map-3-container.mobile-drawer-mode {
-        display: block;
-        height: auto !important;
-        min-height: 400px;
-    }
-
-    .clear-map-3-container.mobile-drawer-mode .clear-map-3 {
-        height: 100%;
-        min-height: 400px;
-    }
-
-    .clear-map-3-container.mobile-drawer-mode .clear-map-3-filters {
-        position: absolute;
-        bottom: 0;
-        left: 0;
-        right: 0;
-        top: auto;
-        width: 100%;
-        border-radius: 16px 16px 0 0;
-        max-height: 50vh !important;
-        border-top: none;
-        box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.1);
-    }
-
-    .clear-map-3-container.mobile-drawer-mode .clear-map-3-filters.mobile-drawer {
-        transform: translateY(calc(100% - 70px));
+    .cm3-filter-panel.cm3-mobile-drawer {
+        transform: translateY(calc(100% - 58px));
         transition: transform 0.3s ease;
     }
 
-    .clear-map-3-container.mobile-drawer-mode .clear-map-3-filters.mobile-drawer.expanded {
+    .cm3-filter-panel.cm3-mobile-drawer:not(.collapsed) {
         transform: translateY(0);
     }
 
-    /* Common mobile styles */
-    .filters-header {
-        padding: 16px 20px;
+    /* The body must stay laid out (not display:none) so the translateY
+       reveal works — overrides the desktop .collapsed rule. */
+    .cm3-filter-panel.cm3-mobile-drawer .cm3-filter-body {
+        display: block !important;
     }
 
-    .filters-header h3 {
-        font-size: 14px;
+    .cm3-filter-header {
+        cursor: pointer;
+        padding: 10px 18px 4px;
     }
 
-    .category-header {
-        padding: 12px 20px;
+    .cm3-filter-toggle {
+        display: none;
     }
 
-    .category-pois {
-        padding: 0 20px 12px;
+    .cm3-drag-handle {
+        display: block;
+        width: 36px;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(0, 0, 0, 0.2);
+        margin: 0 auto 8px;
+        cursor: pointer;
     }
 
-    /* Pills style mobile */
-    .filter-style-pills .filters-content {
-        padding: 16px 20px;
-        gap: 10px;
+    /* Detail panel becomes a full-width bottom sheet regardless of
+       overlay/push mode. */
+    .cm3-detail-panel {
+        position: fixed !important;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        top: auto;
+        height: 75vh;
+        max-height: 88vh;
+        width: 100% !important;
+        flex: none !important;
+        border-radius: 18px 18px 0 0;
+        transform: translateY(100%);
+        opacity: 1;
+        transition: transform 0.35s ease;
+        z-index: 1200;
     }
 
-    .filter-style-pills .category-header {
-        padding: 12px 20px;
+    .cm3-detail-panel.open {
+        transform: translateY(0);
     }
 
-    .filter-style-pills .category-name {
-        font-size: 14px;
+    .cm3-detail-edge {
+        display: none;
     }
 
-    .filter-style-pills .category-expand {
-        right: 16px;
-    }
-
-    .filter-style-pills .category-pois {
-        padding: 10px 20px 0;
+    .cm3-detail-drag-handle {
+        display: block;
+        width: 36px;
+        height: 4px;
+        border-radius: 2px;
+        background: rgba(0, 0, 0, 0.25);
+        margin: 10px auto 0;
+        flex-shrink: 0;
+        cursor: pointer;
     }
 }
 
 @media (max-width: 480px) {
-    /* Smaller map aspect ratio on very small screens */
-    .clear-map-3 {
-        aspect-ratio: 4/3;
+    .cm3-carousel {
+        aspect-ratio: 4 / 3;
     }
 
-    /* Drawer mode keeps original aspect ratio on container */
-    .clear-map-3-container.mobile-drawer-mode {
-        aspect-ratio: 4/3;
+    .cm3-filter-title {
+        font-size: 13px !important;
     }
 
-    .clear-map-3-container.mobile-drawer-mode .clear-map-3 {
-        aspect-ratio: auto;
-    }
-
-    .filters-header h3 {
-        font-size: 13px;
-    }
-
-    .category-name {
-        font-size: 13px;
-    }
-
-    .poi-name {
+    .cm3-chip-label {
         font-size: 12px;
+    }
+
+    .cm3-poi-name {
+        font-size: 12.5px;
+    }
+
+    .cm3-detail-name {
+        font-size: 17px;
     }
 }
 
@@ -630,27 +766,25 @@
     transform: scale(1.1);
 }
 
-/* Smooth accordion animations */
-.category-pois {
-    overflow: hidden;
-    transition: height 0.3s ease;
-}
-
-/* Custom scrollbar for filters */
-.filters-content::-webkit-scrollbar {
+/* Custom scrollbar for scrollable panel regions */
+.cm3-filter-body::-webkit-scrollbar,
+.cm3-detail-content::-webkit-scrollbar {
     width: 4px;
 }
 
-.filters-content::-webkit-scrollbar-track {
+.cm3-filter-body::-webkit-scrollbar-track,
+.cm3-detail-content::-webkit-scrollbar-track {
     background: rgba(212, 165, 116, 0.1);
 }
 
-.filters-content::-webkit-scrollbar-thumb {
+.cm3-filter-body::-webkit-scrollbar-thumb,
+.cm3-detail-content::-webkit-scrollbar-thumb {
     background: rgba(212, 165, 116, 0.4);
     border-radius: 2px;
 }
 
-.filters-content::-webkit-scrollbar-thumb:hover {
+.cm3-filter-body::-webkit-scrollbar-thumb:hover,
+.cm3-detail-content::-webkit-scrollbar-thumb:hover {
     background: rgba(212, 165, 116, 0.6);
 }
 
@@ -750,7 +884,9 @@
 }
 
 /* ============================================
-   POI Popup Styles
+   Building hover popup (mapboxgl.Popup base styles)
+   The POI detail is now the .cm3-detail-panel below, not a map popup —
+   these rules only style the building marker's hover popup.
    ============================================ */
 
 .mapboxgl-popup-content {
@@ -782,83 +918,6 @@
     background: #333;
     color: #fff;
     transform: scale(1.05);
-}
-
-.poi-popup {
-    font-family: 'Area Normal', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-.poi-popup-photo {
-    width: 100%;
-    max-height: 200px;
-    overflow: hidden;
-}
-
-.poi-popup-photo img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    display: block;
-}
-
-.poi-popup-content {
-    padding: 20px;
-    text-align: center;
-}
-
-.poi-popup-name {
-    font-size: 16px;
-    font-weight: 400;
-    color: #5a4a3a;
-    text-transform: uppercase;
-    letter-spacing: 0.5px;
-    margin-bottom: 12px;
-}
-
-.poi-popup-divider {
-    width: 40px;
-    height: 2px;
-    background: #5a4a3a;
-    margin: 0 auto 16px;
-}
-
-.poi-popup-address {
-    font-size: 14px;
-    color: #666;
-    margin-bottom: 16px;
-}
-
-.poi-popup-logo {
-    margin-bottom: 16px;
-}
-
-.poi-popup-logo img {
-    max-width: 180px;
-    max-height: 80px;
-    height: auto;
-    display: block;
-    margin: auto;
-}
-
-.poi-popup-description {
-    font-size: 14px;
-    line-height: 1.5;
-    color: #333;
-    margin-bottom: 12px;
-}
-
-.poi-popup-website {
-    margin-top: 12px;
-}
-
-.poi-popup-website a {
-    color: #2271b1;
-    text-decoration: none;
-    font-size: 13px;
-}
-
-.poi-popup-website a:hover {
-    text-decoration: underline;
 }
 
 /* ============================================
