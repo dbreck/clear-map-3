@@ -74,6 +74,7 @@ class ClearMap3 {
         require_once CLEAR_MAP3_PLUGIN_PATH . 'includes/class-assets.php';
         require_once CLEAR_MAP3_PLUGIN_PATH . 'includes/class-kml-parser.php';
         require_once CLEAR_MAP3_PLUGIN_PATH . 'includes/class-wpbakery.php';
+        require_once CLEAR_MAP3_PLUGIN_PATH . 'includes/class-importer.php';
     }
 
     private function init_components() {
@@ -81,6 +82,7 @@ class ClearMap3 {
         new Clear_Map3_Frontend();
         new Clear_Map3_Assets();
         new Clear_Map3_WPBakery();
+        new Clear_Map3_Importer();
     }
     
     public function clear_geocode_cache() {

@@ -222,10 +222,20 @@ class Clear_Map3_GitHub_Updater {
 		$response = wp_remote_get( $url, $args );
 
 		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			// Covers the expected 404 "no releases yet" case as well as
+			// network errors, rate limiting, etc.
 			return false;
 		}
 
-		$this->github_response = json_decode( wp_remote_retrieve_body( $response ) );
+		$decoded = json_decode( wp_remote_retrieve_body( $response ) );
+
+		// Guard against a 200 response with an unexpected/malformed body
+		// (e.g. not an object, or missing the fields we rely on below).
+		if ( ! is_object( $decoded ) || empty( $decoded->tag_name ) ) {
+			return false;
+		}
+
+		$this->github_response = $decoded;
 
 		return true;
 	}

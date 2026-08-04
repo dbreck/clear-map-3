@@ -516,6 +516,15 @@ class Clear_Map3_Admin
                     <?php submit_button('Save Settings', 'primary large', 'submit', false); ?>
                 </div>
             </form>
+
+            <?php
+            /**
+             * Fires after the settings form, inside the .wrap container.
+             * Lets other components (e.g. the v2 importer) add extra cards
+             * to this page without editing this file.
+             */
+            do_action('clear_map3_settings_after');
+            ?>
         </div>
     <?php
     }
