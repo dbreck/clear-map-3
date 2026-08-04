@@ -73,7 +73,7 @@ class ClearMap3 {
     if (this.data.showMapOptions) {
       this.map.addControl(new MapOptionsControl(this), "top-right")
     }
-    this.map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), "top-right")
+    this.map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right")
     if (mapboxgl.FullscreenControl) {
       this.map.addControl(new mapboxgl.FullscreenControl(), "top-right")
     }
@@ -126,6 +126,9 @@ class ClearMap3 {
   }
 
   addSatelliteLayer() {
+    this.satelliteOn = !!this.data.satelliteDefault
+    this.updateSurfaceContrast()
+
     this.map.addSource("cm3-satellite", {
       type: "raster",
       url: "mapbox://mapbox.satellite",
@@ -153,6 +156,32 @@ class ClearMap3 {
   toggleSatellite(visible) {
     if (!this.map.getLayer("cm3-satellite-layer")) return
     this.map.setLayoutProperty("cm3-satellite-layer", "visibility", visible ? "visible" : "none")
+    this.satelliteOn = !!visible
+    this.updateSurfaceContrast()
+  }
+
+  /**
+   * Make the filter panel aware of what's behind it. Satellite imagery is a
+   * dark, busy surface, so a see-through panel flips to a light-on-dark
+   * treatment (`cm3-on-dark`). A panel with a solid background colour keeps
+   * its own look — nothing shows through it, so the basemap is irrelevant.
+   */
+  updateSurfaceContrast() {
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    if (!filtersEl) return
+
+    const isDarkBasemap = !!this.satelliteOn
+    filtersEl.classList.toggle("cm3-on-dark", isDarkBasemap && this.isPanelSeeThrough(filtersEl))
+  }
+
+  /** True when the panel's own background is transparent enough for the map to read through it. */
+  isPanelSeeThrough(el) {
+    const bg = window.getComputedStyle(el).backgroundColor || ""
+    if (bg === "transparent") return true
+    const parts = bg.match(/rgba?\(([^)]+)\)/)
+    if (!parts) return false
+    const alpha = parseFloat(parts[1].split(",")[3])
+    return isNaN(alpha) ? false : alpha < 0.85
   }
 
   toggle3d(visible) {
@@ -1291,6 +1320,9 @@ class ClearMap3 {
     if (frostedGlass === "buttons" || frostedGlass === "both") {
       filtersEl.classList.add("cm3-chips-frosted")
     }
+
+    // Panel transparency can differ per breakpoint — re-check what's behind it.
+    this.updateSurfaceContrast()
   }
 
   setupMobileDrawer() {
@@ -1415,7 +1447,6 @@ class ClearMap3 {
 class MapOptionsControl {
   constructor(clearMap) {
     this.clearMap = clearMap
-    this._onDocClick = this._onDocClick.bind(this)
     this._onKeydown = this._onKeydown.bind(this)
   }
 
@@ -1453,6 +1484,9 @@ class MapOptionsControl {
     this.container.appendChild(this.button)
     this.container.appendChild(this.popover)
 
+    // Options are visible on load; the button collapses/expands them.
+    this.open()
+
     return this.container
   }
 
@@ -1489,7 +1523,6 @@ class MapOptionsControl {
     this.isOpen = true
     this.popover.classList.add("open")
     this.button.setAttribute("aria-expanded", "true")
-    document.addEventListener("click", this._onDocClick)
     document.addEventListener("keydown", this._onKeydown)
   }
 
@@ -1497,12 +1530,7 @@ class MapOptionsControl {
     this.isOpen = false
     this.popover.classList.remove("open")
     this.button.setAttribute("aria-expanded", "false")
-    document.removeEventListener("click", this._onDocClick)
     document.removeEventListener("keydown", this._onKeydown)
-  }
-
-  _onDocClick(e) {
-    if (this.container && !this.container.contains(e.target)) this.close()
   }
 
   _onKeydown(e) {

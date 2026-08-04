@@ -202,6 +202,16 @@
     filter: brightness(0) invert(1);
 }
 
+/* The frosted-chip rule above is more specific than `.cm3-chip.active`, so the
+   active chip would otherwise keep a near-transparent background while its
+   label turned white — invisible. Restate the fill here so the selected chip
+   always has its category colour behind the white text. */
+.cm3-filter-panel.cm3-chips-frosted .cm3-chip.active {
+    background: var(--chip-color, #888);
+    border-color: var(--chip-color, #888);
+    color: #fff;
+}
+
 /* POI list accordion (one per category, opened by its chip) */
 .cm3-poi-list {
     height: 0;
@@ -228,6 +238,23 @@
 .cm3-poi-row:hover,
 .cm3-poi-row.active {
     background: rgba(0, 0, 0, 0.05);
+}
+
+/* POI rows are buttons too — when "buttons" frosted glass is on they get the
+   same glass treatment as the category chips instead of sitting bare on the
+   map. */
+.cm3-filter-panel.cm3-chips-frosted .cm3-poi-row {
+    margin: 6px 0;
+    background: rgba(255, 255, 255, 0.4);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+
+.cm3-filter-panel.cm3-chips-frosted .cm3-poi-row:hover,
+.cm3-filter-panel.cm3-chips-frosted .cm3-poi-row.active {
+    background: rgba(255, 255, 255, 0.65);
+    border-color: rgba(0, 0, 0, 0.18);
 }
 
 .cm3-poi-thumb {
@@ -275,6 +302,65 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+/* ============================================
+   Surroundings-aware panel — `cm3-on-dark` is added by JS when the basemap
+   under a see-through panel is dark (satellite imagery). Dark-on-light text
+   and white glass become light-on-dark so the controls stay readable. A panel
+   with a solid background colour never gets the class.
+   ============================================ */
+.cm3-filter-panel.cm3-on-dark .cm3-filter-title {
+    color: #fff !important;
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-filter-toggle {
+    color: rgba(255, 255, 255, 0.8);
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-filter-toggle:hover {
+    color: #fff;
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-chip,
+.cm3-filter-panel.cm3-on-dark.cm3-chips-frosted .cm3-chip {
+    background: rgba(16, 18, 16, 0.45);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #f4f4f4;
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-chip:hover {
+    border-color: rgba(255, 255, 255, 0.5);
+}
+
+/* Selected chips keep their category fill — it reads on either surface. */
+.cm3-filter-panel.cm3-on-dark .cm3-chip.active,
+.cm3-filter-panel.cm3-on-dark.cm3-chips-frosted .cm3-chip.active {
+    background: var(--chip-color, #888);
+    border-color: var(--chip-color, #888);
+    color: #fff;
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-poi-row,
+.cm3-filter-panel.cm3-on-dark.cm3-chips-frosted .cm3-poi-row {
+    background: rgba(16, 18, 16, 0.45);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-poi-row:hover,
+.cm3-filter-panel.cm3-on-dark .cm3-poi-row.active,
+.cm3-filter-panel.cm3-on-dark.cm3-chips-frosted .cm3-poi-row:hover,
+.cm3-filter-panel.cm3-on-dark.cm3-chips-frosted .cm3-poi-row.active {
+    background: rgba(16, 18, 16, 0.65);
+    border-color: rgba(255, 255, 255, 0.4);
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-poi-name {
+    color: #f4f4f4;
+}
+
+.cm3-filter-panel.cm3-on-dark .cm3-poi-address {
+    color: rgba(255, 255, 255, 0.72);
 }
 
 /* ============================================
@@ -1099,6 +1185,9 @@
 
 .cm3-map-options-ctl {
     position: relative;
+    /* Sit above the navigation/fullscreen control groups so the options card
+       is never drawn beneath the zoom buttons. */
+    z-index: 5;
 }
 
 .cm3-map-options-ctl button {
@@ -1121,8 +1210,10 @@
 .cm3-map-options-pop {
     display: none;
     position: absolute;
-    top: calc(100% + 6px);
-    right: 0;
+    /* Opens to the LEFT of the button, aligned to its top — clear of the
+       zoom / fullscreen buttons stacked below it. */
+    top: 0;
+    right: calc(100% + 8px);
     width: 220px;
     max-width: calc(100vw - 32px);
     background: #fff;
