@@ -314,15 +314,15 @@ class Clear_Map3_Renderer {
 		}
 
 		// Build filter panel classes (use desktop values for initial render).
-		$filter_classes = array( 'clear-map-3-filters' );
+		$filter_classes = array( 'cm3-filter-panel' );
 
 		// Add frosted glass classes based on setting.
 		$frosted_desktop = $frosted_glass['desktop'];
 		if ( 'panel' === $frosted_desktop || 'both' === $frosted_desktop ) {
-			$filter_classes[] = 'filters-frosted';
+			$filter_classes[] = 'cm3-panel-frosted';
 		}
 		if ( 'buttons' === $frosted_desktop || 'both' === $frosted_desktop ) {
-			$filter_classes[] = 'pills-frosted';
+			$filter_classes[] = 'cm3-chips-frosted';
 		}
 
 		$filter_class = implode( ' ', $filter_classes );
@@ -335,85 +335,145 @@ class Clear_Map3_Renderer {
 			$filter_inline_style .= 'background-color: ' . esc_attr( $filters_bg_color ) . ';';
 		}
 
+		// Container gets a data attribute (not a class) for the POI panel mode so CSS/JS
+		// can branch on it without needing another class-name toggle in JS.
+		$container_data_attrs  = ' data-panel-mode="' . esc_attr( $poi_panel_mode ) . '"';
+		$container_data_attrs .= ' data-mobile-filters="' . esc_attr( $mobile_filters ) . '"';
+
 		ob_start();
 		?>
-		<div<?php echo $wrapper_id; ?> class="<?php echo esc_attr( $wrapper_class ); ?>" data-map-id="<?php echo esc_attr( $map_id ); ?>" data-js-var="<?php echo esc_attr( $js_var_name ); ?>">
-			<div id="<?php echo esc_attr( $map_id ); ?>" class="clear-map-3"></div>
-			<?php if ( $show_filters_any_breakpoint ) : ?>
-			<div class="<?php echo esc_attr( $filter_class ); ?>" id="<?php echo esc_attr( $map_id ); ?>-filters" style="<?php echo esc_attr( $filter_inline_style ); ?>">
-				<div class="filters-header">
-					<h2 class="filters-title"><?php esc_html_e( 'The Area', 'clear-map-3' ); ?></h2>
-					<button class="toggle-filters" type="button">
-						<span class="screen-reader-text"><?php esc_html_e( 'Toggle Filters', 'clear-map-3' ); ?></span>
-						<svg width="20" height="20" viewBox="0 0 20 20">
-							<path d="M15 7L10 12L5 7" stroke="currentColor" stroke-width="2" fill="none" />
+		<div<?php echo $wrapper_id; ?> class="<?php echo esc_attr( $wrapper_class ); ?>" data-map-id="<?php echo esc_attr( $map_id ); ?>" data-js-var="<?php echo esc_attr( $js_var_name ); ?>"<?php echo $container_data_attrs; ?>>
+			<div class="cm3-stage">
+				<div class="cm3-map-region">
+					<div id="<?php echo esc_attr( $map_id ); ?>" class="clear-map-3"></div>
+
+					<?php if ( $show_filters_any_breakpoint ) : ?>
+					<div class="<?php echo esc_attr( $filter_class ); ?>" id="<?php echo esc_attr( $map_id ); ?>-filters" style="<?php echo esc_attr( $filter_inline_style ); ?>">
+						<div class="cm3-filter-header">
+							<h2 class="cm3-filter-title"><?php esc_html_e( 'The Area', 'clear-map-3' ); ?></h2>
+							<button class="cm3-filter-toggle" type="button" aria-expanded="true">
+								<span class="screen-reader-text"><?php esc_html_e( 'Toggle Filters', 'clear-map-3' ); ?></span>
+								<svg width="20" height="20" viewBox="0 0 20 20">
+									<path d="M15 7L10 12L5 7" stroke="currentColor" stroke-width="2" fill="none" />
+								</svg>
+							</button>
+						</div>
+
+						<div class="cm3-filter-body">
+							<div class="cm3-drag-handle"></div>
+
+							<?php if ( $show_subway_lines ) : ?>
+								<div class="subway-toggle-section">
+									<div class="subway-toggle-header">
+										<label class="subway-toggle-label">
+											<input type="checkbox" class="subway-toggle-checkbox" checked />
+											<span class="subway-toggle-switch"></span>
+											<span class="subway-toggle-text"><?php esc_html_e( 'Show Subway Lines', 'clear-map-3' ); ?></span>
+										</label>
+									</div>
+								</div>
+							<?php endif; ?>
+
+							<div class="cm3-chip-grid">
+								<?php foreach ( $categories as $cat_key => $category ) : ?>
+									<button class="cm3-chip" type="button" data-category="<?php echo esc_attr( $cat_key ); ?>" style="--chip-color: <?php echo esc_attr( $category['color'] ); ?>;">
+										<?php if ( ! empty( $category['icon'] ) ) : ?>
+											<img class="cm3-chip-icon" src="<?php echo esc_url( $category['icon'] ); ?>" alt="" loading="lazy" />
+										<?php else : ?>
+											<span class="cm3-chip-dot"></span>
+										<?php endif; ?>
+										<span class="cm3-chip-label"><?php echo esc_html( $category['name'] ); ?></span>
+									</button>
+								<?php endforeach; ?>
+							</div>
+
+							<?php foreach ( $categories as $cat_key => $category ) : ?>
+								<div class="cm3-poi-list" data-category="<?php echo esc_attr( $cat_key ); ?>">
+									<?php
+									if ( isset( $pois[ $cat_key ] ) ) :
+										// Sort POIs alphabetically while preserving original index.
+										$sorted_pois = array();
+										foreach ( $pois[ $cat_key ] as $index => $poi ) {
+											$sorted_pois[] = array(
+												'index' => $index,
+												'poi'   => $poi,
+											);
+										}
+										usort(
+											$sorted_pois,
+											function ( $a, $b ) {
+												return strcasecmp( $a['poi']['name'], $b['poi']['name'] );
+											}
+										);
+										foreach ( $sorted_pois as $item ) :
+											$index    = $item['index'];
+											$poi      = $item['poi'];
+											$thumb    = ! empty( $poi['photo'] ) ? $poi['photo'] : ( ! empty( $poi['logo'] ) ? $poi['logo'] : '' );
+											$thumb_class = 'cm3-poi-thumb' . ( $thumb ? '' : ' cm3-poi-thumb--empty' );
+											?>
+											<button class="cm3-poi-row" type="button" data-poi="<?php echo esc_attr( $cat_key . '-' . $index ); ?>">
+												<span class="<?php echo esc_attr( $thumb_class ); ?>" style="--thumb-color: <?php echo esc_attr( $category['color'] ); ?>;">
+													<?php if ( $thumb ) : ?>
+														<img src="<?php echo esc_url( $thumb ); ?>" alt="" loading="lazy" />
+													<?php endif; ?>
+												</span>
+												<span class="cm3-poi-text">
+													<span class="cm3-poi-name"><?php echo esc_html( $poi['name'] ); ?></span>
+													<?php if ( ! empty( $poi['address'] ) ) : ?>
+														<span class="cm3-poi-address"><?php echo esc_html( $poi['address'] ); ?></span>
+													<?php endif; ?>
+												</span>
+											</button>
+										<?php endforeach; ?>
+									<?php endif; ?>
+								</div>
+							<?php endforeach; ?>
+						</div>
+					</div>
+					<?php endif; ?>
+				</div>
+
+				<div class="cm3-detail-panel" id="<?php echo esc_attr( $map_id ); ?>-detail" aria-hidden="true">
+					<div class="cm3-detail-drag-handle"></div>
+					<button class="cm3-detail-close" type="button">
+						<span class="screen-reader-text"><?php esc_html_e( 'Close', 'clear-map-3' ); ?></span>
+						<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+							<path d="M2 2L14 14M14 2L2 14" stroke="currentColor" stroke-width="2" fill="none" />
 						</svg>
 					</button>
-				</div>
+					<button class="cm3-detail-edge" type="button">
+						<span class="screen-reader-text"><?php esc_html_e( 'Close panel', 'clear-map-3' ); ?></span>
+						<svg width="12" height="20" viewBox="0 0 12 20" aria-hidden="true" focusable="false">
+							<path d="M9 2L3 10L9 18" stroke="currentColor" stroke-width="2" fill="none" />
+						</svg>
+					</button>
 
-				<div class="filters-content">
-					<?php if ( $show_subway_lines ) : ?>
-						<div class="subway-toggle-section">
-							<div class="subway-toggle-header">
-								<label class="subway-toggle-label">
-									<input type="checkbox" class="subway-toggle-checkbox" checked />
-									<span class="subway-toggle-switch"></span>
-									<span class="subway-toggle-text"><?php esc_html_e( 'Show Subway Lines', 'clear-map-3' ); ?></span>
-								</label>
-							</div>
-						</div>
-					<?php endif; ?>
+					<div class="cm3-carousel">
+						<div class="cm3-carousel-track"></div>
+						<div class="cm3-carousel-count"></div>
+						<button class="cm3-carousel-prev" type="button" aria-label="<?php esc_attr_e( 'Previous image', 'clear-map-3' ); ?>">
+							<svg width="10" height="16" viewBox="0 0 10 16"><path d="M8 2L2 8L8 14" stroke="currentColor" stroke-width="2" fill="none" /></svg>
+						</button>
+						<button class="cm3-carousel-next" type="button" aria-label="<?php esc_attr_e( 'Next image', 'clear-map-3' ); ?>">
+							<svg width="10" height="16" viewBox="0 0 10 16"><path d="M2 2L8 8L2 14" stroke="currentColor" stroke-width="2" fill="none" /></svg>
+						</button>
+						<button class="cm3-carousel-expand" type="button" aria-label="<?php esc_attr_e( 'View fullscreen', 'clear-map-3' ); ?>">
+							<svg width="16" height="16" viewBox="0 0 16 16"><path d="M2 6V2H6M10 2H14V6M14 10V14H10M6 14H2V10" stroke="currentColor" stroke-width="1.5" fill="none" /></svg>
+						</button>
+					</div>
 
-					<?php foreach ( $categories as $cat_key => $category ) : ?>
-						<div class="filter-category" data-category="<?php echo esc_attr( $cat_key ); ?>">
-							<div class="category-header">
-								<div class="category-toggle">
-									<span class="category-icon">
-										<span class="category-dot" style="background-color: <?php echo esc_attr( $category['color'] ); ?>"></span>
-										<span class="category-x" style="color: <?php echo esc_attr( $category['color'] ); ?>;">✕</span>
-									</span>
-									<span class="category-name"><?php echo esc_html( $category['name'] ); ?></span>
-								</div>
-								<button class="category-expand" type="button" aria-expanded="false" aria-controls="clear-map-3-pois-<?php echo esc_attr( $cat_key ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: category name */ __( 'Toggle %s locations list', 'clear-map-3' ), $category['name'] ) ); ?>">
-									<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-										<path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="2" fill="none" />
-									</svg>
-								</button>
-							</div>
-
-							<div class="category-pois" id="clear-map-3-pois-<?php echo esc_attr( $cat_key ); ?>" style="display: none;">
-								<?php
-								if ( isset( $pois[ $cat_key ] ) ) :
-									// Sort POIs alphabetically while preserving original index.
-									$sorted_pois = array();
-									foreach ( $pois[ $cat_key ] as $index => $poi ) {
-										$sorted_pois[] = array(
-											'index' => $index,
-											'poi'   => $poi,
-										);
-									}
-									usort(
-										$sorted_pois,
-										function ( $a, $b ) {
-											return strcasecmp( $a['poi']['name'], $b['poi']['name'] );
-										}
-									);
-									foreach ( $sorted_pois as $item ) :
-										$index = $item['index'];
-										$poi   = $item['poi'];
-										?>
-										<div class="poi-item" data-poi="<?php echo esc_attr( $cat_key . '-' . $index ); ?>">
-											<span class="poi-dot" style="background-color: <?php echo esc_attr( $category['color'] ); ?>"></span>
-											<span class="poi-name"><?php echo esc_html( $poi['name'] ); ?></span>
-										</div>
-									<?php endforeach; ?>
-								<?php endif; ?>
-							</div>
-						</div>
-					<?php endforeach; ?>
+					<div class="cm3-detail-content">
+						<h3 class="cm3-detail-name"></h3>
+						<div class="cm3-detail-address"></div>
+						<div class="cm3-detail-desc"></div>
+						<a class="cm3-detail-website" href="#" target="_blank" rel="noopener noreferrer"><?php esc_html_e( 'Visit Website', 'clear-map-3' ); ?></a>
+						<a class="cm3-detail-directions" href="#" target="_blank" rel="noopener noreferrer">
+							<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1L15 8L8 15M15 8H1" stroke="currentColor" stroke-width="1.5" fill="none" /></svg>
+							<?php esc_html_e( 'Driving Directions', 'clear-map-3' ); ?>
+						</a>
+					</div>
 				</div>
 			</div>
-			<?php endif; ?>
 		</div>
 		<?php
 		return ob_get_clean();

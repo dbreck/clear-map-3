@@ -9,9 +9,11 @@ class ClearMap3 {
     this.activePois = new Set()
     this.filteredCategory = null // Track which category is currently filtered
 
-    // Filter panel appearance settings
-    this.filtersStyle = data.filtersStyle || 'list'
-    this.showItems = data.showItems !== false
+    // Carousel / lightbox state for the POI detail panel
+    this.carouselImages = []
+    this.carouselIndex = 0
+    this.lightboxOpen = false
+    this._mobileDrawerInitialized = false
 
     this.init()
   }
@@ -26,6 +28,7 @@ class ClearMap3 {
 
     this.createMap()
     this.setupFilters()
+    this.setupDetailPanel()
     this.addBuildingMarker()
     this.setupMobileDrawer()
   }
@@ -381,16 +384,14 @@ class ClearMap3 {
       this.hidePoiTooltip()
     })
 
-    // Click to show detailed popup
+    // Click to open the detail panel
     this.map.on("click", "unclustered-point", (e) => {
       const poi = e.features[0].properties
-      const coordinates = e.features[0].geometry.coordinates.slice()
 
-      // Hide the hover tooltip when showing the popup
+      // Hide the hover tooltip when opening the panel
       this.hidePoiTooltip()
 
-      // Show detailed popup
-      this.showPoiPopup(poi, coordinates)
+      this.openDetailPanel(poi.id)
     })
 
     // Cluster click to zoom
@@ -409,6 +410,13 @@ class ClearMap3 {
         })
       })
     }
+
+    // Clicking empty map area closes the detail panel
+    this.map.on("click", (e) => {
+      const layers = ["unclustered-point", "clusters"].filter((id) => this.map.getLayer(id))
+      const features = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : []
+      if (features.length === 0) this.closeDetailPanel()
+    })
   }
 
   loadSubwayLines() {
@@ -545,85 +553,275 @@ class ClearMap3 {
     if (tooltip) tooltip.remove()
   }
 
-  showPoiPopup(poi, coordinates) {
-    // Build popup content - Layout: Photo, Name, Underline, Address, Logo, Description
-    let popupContent = `<div class="poi-popup">`
+  /**
+   * Cheap hover feedback on a filter-panel POI row: bump the matching pin's
+   * radius via a data-driven paint expression (no feature-state plumbing needed).
+   */
+  highlightPoi(poiId) {
+    if (!this.map.getLayer("unclustered-point")) return
+    this.map.setPaintProperty("unclustered-point", "circle-radius", ["case", ["==", ["get", "id"], poiId], 11, 8])
+  }
 
-    // 1. Photo at top (if available)
-    if (poi.photo) {
-      popupContent += `<div class="poi-popup-photo"><img src="${poi.photo}" alt="${poi.name}" /></div>`
-    }
+  unhighlightPoi() {
+    if (!this.map.getLayer("unclustered-point")) return
+    this.map.setPaintProperty("unclustered-point", "circle-radius", 8)
+  }
 
-    // Content section
-    popupContent += `<div class="poi-popup-content">`
+  /**
+   * Get the current/target width of the POI detail panel in px, used to pad
+   * the map viewport so a POI stays visually centered when the overlay panel opens.
+   */
+  getDetailPanelWidth() {
+    const stage = document.querySelector(`[data-map-id="${this.containerId}"] .cm3-stage`)
+    const width = stage ? stage.getBoundingClientRect().width : 800
+    return Math.min(480, Math.max(320, width * 0.4))
+  }
 
-    // 2. POI Name
-    popupContent += `<div class="poi-popup-name">${poi.name}</div>`
+  /**
+   * Populate and open the POI detail panel. Reads the full POI record from
+   * this.data (NOT the GeoJSON feature properties, which Mapbox stringifies).
+   */
+  openDetailPanel(poiId) {
+    const [catKey, idxStr] = poiId.split("-")
+    const poi = this.data.pois?.[catKey]?.[parseInt(idxStr, 10)]
+    if (!poi) return
 
-    // 3. Underline
-    popupContent += `<div class="poi-popup-divider"></div>`
+    const panelEl = document.getElementById(this.containerId + "-detail")
+    if (!panelEl) return
 
-    // 4. Address (if available)
-    if (poi.address) {
-      popupContent += `<div class="poi-popup-address">${poi.address}</div>`
-    }
+    panelEl.querySelector(".cm3-detail-name").textContent = poi.name || ""
 
-    // 5. Logo (if available)
-    if (poi.logo) {
-      popupContent += `<div class="poi-popup-logo"><img src="${poi.logo}" alt="${poi.name} logo" /></div>`
-    }
+    const addressEl = panelEl.querySelector(".cm3-detail-address")
+    addressEl.textContent = poi.address || ""
+    addressEl.style.display = poi.address ? "" : "none"
 
-    // 6. Description (if available)
-    if (poi.description) {
-      popupContent += `<div class="poi-popup-description">${poi.description}</div>`
-    }
+    const descEl = panelEl.querySelector(".cm3-detail-desc")
+    descEl.textContent = poi.description || ""
+    descEl.style.display = poi.description ? "" : "none"
 
-    // Website (if available)
+    const websiteEl = panelEl.querySelector(".cm3-detail-website")
     if (poi.website) {
-      popupContent += `<div class="poi-popup-website"><a href="${poi.website}" target="_blank" rel="noopener noreferrer">Visit Website</a></div>`
+      websiteEl.href = poi.website
+      websiteEl.style.display = ""
+    } else {
+      websiteEl.style.display = "none"
     }
 
-    popupContent += `</div></div>`
-
-    // Determine best anchor position based on viewport space
-    const point = this.map.project(coordinates)
-    const canvas = this.map.getCanvas()
-    const canvasRect = canvas.getBoundingClientRect()
-
-    // Calculate distances from edges
-    const spaceTop = point.y
-    const spaceBottom = canvasRect.height - point.y
-    const spaceLeft = point.x
-    const spaceRight = canvasRect.width - point.x
-
-    // Determine best anchor (popup appears opposite to anchor)
-    // Prioritize horizontal placement (left/right) since maps have more horizontal space
-    const popupWidth = 320
-    const popupHeight = 300
-    let anchor = 'bottom' // fallback: popup appears above pin
-
-    if (spaceRight > popupWidth + 30) {
-      anchor = 'left' // popup appears to the right of pin
-    } else if (spaceLeft > popupWidth + 30) {
-      anchor = 'right' // popup appears to the left of pin
-    } else if (spaceTop > popupHeight) {
-      anchor = 'bottom' // popup appears above pin
-    } else if (spaceBottom > popupHeight) {
-      anchor = 'top' // popup appears below pin
+    const directionsEl = panelEl.querySelector(".cm3-detail-directions")
+    if (poi.lat && poi.lng) {
+      directionsEl.href = `https://www.google.com/maps/dir/?api=1&destination=${poi.lat},${poi.lng}`
+      directionsEl.style.display = ""
+    } else if (poi.address) {
+      directionsEl.href = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(poi.address)}`
+      directionsEl.style.display = ""
+    } else {
+      directionsEl.style.display = "none"
     }
 
-    // Create and display the popup with smart positioning
-    // We compute the anchor ourselves, so disable Mapbox's auto-pan which can jerk the page
-    new mapboxgl.Popup({
-      closeButton: true,
-      maxWidth: '300px',
-      anchor: anchor,
-      offset: 15,
-      focusAfterOpen: false
+    const images = poi.gallery && poi.gallery.length ? poi.gallery : poi.photo ? [poi.photo] : poi.logo ? [poi.logo] : []
+    this.setupCarousel(panelEl, images, poi.name)
+
+    panelEl.classList.add("open")
+    panelEl.setAttribute("aria-hidden", "false")
+
+    // Mark the matching row active in the filter panel, if present
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    if (filtersEl) {
+      filtersEl.querySelectorAll(".cm3-poi-row").forEach((row) => {
+        row.classList.toggle("active", row.dataset.poi === poiId)
+      })
+    }
+
+    if (this.data.poiPanelMode === "push" && this.getBreakpoint() !== "mobile") {
+      this.resizeMapAfterPanelTransition(panelEl)
+    }
+  }
+
+  closeDetailPanel() {
+    const panelEl = document.getElementById(this.containerId + "-detail")
+    if (!panelEl || !panelEl.classList.contains("open")) return
+
+    panelEl.classList.remove("open")
+    panelEl.setAttribute("aria-hidden", "true")
+    this.closeLightbox()
+
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    if (filtersEl) filtersEl.querySelectorAll(".cm3-poi-row").forEach((row) => row.classList.remove("active"))
+
+    if (this.data.poiPanelMode === "push" && this.getBreakpoint() !== "mobile") {
+      this.resizeMapAfterPanelTransition(panelEl)
+    } else if (this.map) {
+      // Overlay mode: restore any padding applied when the panel opened
+      this.map.easeTo({ padding: { top: 0, bottom: 0, left: 0, right: 0 }, duration: 300 })
+    }
+  }
+
+  resizeMapAfterPanelTransition(panelEl) {
+    const onEnd = (e) => {
+      if (e.propertyName !== "flex-basis" && e.propertyName !== "width") return
+      panelEl.removeEventListener("transitionend", onEnd)
+      this.map.resize()
+    }
+    panelEl.addEventListener("transitionend", onEnd)
+    // Fallback in case transitionend doesn't fire (e.g. reduced-motion)
+    setTimeout(() => this.map.resize(), 400)
+  }
+
+  setupDetailPanel() {
+    const panelEl = document.getElementById(this.containerId + "-detail")
+    if (!panelEl) return
+
+    const closeBtn = panelEl.querySelector(".cm3-detail-close")
+    const edgeBtn = panelEl.querySelector(".cm3-detail-edge")
+    const dragHandle = panelEl.querySelector(".cm3-detail-drag-handle")
+
+    if (closeBtn) closeBtn.addEventListener("click", () => this.closeDetailPanel())
+    if (edgeBtn) edgeBtn.addEventListener("click", () => this.closeDetailPanel())
+    if (dragHandle) dragHandle.addEventListener("click", () => this.closeDetailPanel())
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return
+      if (this.lightboxOpen) return // lightbox has its own Esc handler and takes priority
+      if (panelEl.classList.contains("open")) this.closeDetailPanel()
     })
-      .setLngLat(coordinates)
-      .setHTML(popupContent)
-      .addTo(this.map)
+  }
+
+  // ---- Carousel -----------------------------------------------------------
+
+  setupCarousel(panelEl, images, altText) {
+    const carouselEl = panelEl.querySelector(".cm3-carousel")
+    const track = carouselEl.querySelector(".cm3-carousel-track")
+    const prevBtn = carouselEl.querySelector(".cm3-carousel-prev")
+    const nextBtn = carouselEl.querySelector(".cm3-carousel-next")
+    const expandBtn = carouselEl.querySelector(".cm3-carousel-expand")
+    const countEl = carouselEl.querySelector(".cm3-carousel-count")
+
+    if (!images.length) {
+      carouselEl.style.display = "none"
+      this.carouselImages = []
+      return
+    }
+
+    carouselEl.style.display = ""
+    this.carouselImages = images
+    this.carouselIndex = 0
+
+    track.innerHTML = images
+      .map((src) => `<div class="cm3-carousel-slide"><img src="${this.escapeHtml(src)}" alt="${this.escapeHtml(altText || "")}" loading="lazy" /></div>`)
+      .join("")
+
+    const hasMultiple = images.length > 1
+    prevBtn.style.display = hasMultiple ? "" : "none"
+    nextBtn.style.display = hasMultiple ? "" : "none"
+    countEl.style.display = hasMultiple ? "" : "none"
+
+    this.updateCarouselPosition(carouselEl)
+
+    prevBtn.onclick = () => this.moveCarousel(carouselEl, -1)
+    nextBtn.onclick = () => this.moveCarousel(carouselEl, 1)
+    expandBtn.onclick = () => this.openLightbox()
+
+    this.setupCarouselSwipe(carouselEl)
+  }
+
+  moveCarousel(carouselEl, dir) {
+    if (!this.carouselImages.length) return
+    this.carouselIndex = (this.carouselIndex + dir + this.carouselImages.length) % this.carouselImages.length
+    this.updateCarouselPosition(carouselEl)
+    if (this.lightboxOpen) this.updateLightbox()
+  }
+
+  updateCarouselPosition(carouselEl) {
+    const track = carouselEl.querySelector(".cm3-carousel-track")
+    const countEl = carouselEl.querySelector(".cm3-carousel-count")
+    track.style.transform = `translateX(-${this.carouselIndex * 100}%)`
+    countEl.textContent = `${this.carouselIndex + 1}/${this.carouselImages.length}`
+  }
+
+  setupCarouselSwipe(carouselEl) {
+    const track = carouselEl.querySelector(".cm3-carousel-track")
+    let startX = null
+
+    track.onpointerdown = (e) => {
+      startX = e.clientX
+    }
+    track.onpointerup = (e) => {
+      if (startX === null) return
+      const dx = e.clientX - startX
+      if (Math.abs(dx) > 40) this.moveCarousel(carouselEl, dx < 0 ? 1 : -1)
+      startX = null
+    }
+  }
+
+  escapeHtml(str) {
+    const div = document.createElement("div")
+    div.textContent = str
+    return div.innerHTML
+  }
+
+  // ---- Fullscreen lightbox --------------------------------------------------
+
+  openLightbox() {
+    if (!this.carouselImages.length) return
+    this.lightboxOpen = true
+
+    let lb = document.querySelector(".cm3-lightbox")
+    if (!lb) {
+      lb = document.createElement("div")
+      lb.className = "cm3-lightbox"
+      lb.innerHTML = `
+        <button class="cm3-lightbox-close" type="button" aria-label="Close">&times;</button>
+        <button class="cm3-lightbox-prev" type="button" aria-label="Previous image">&#8249;</button>
+        <img class="cm3-lightbox-img" src="" alt="" />
+        <button class="cm3-lightbox-next" type="button" aria-label="Next image">&#8250;</button>
+        <div class="cm3-lightbox-count"></div>
+      `
+      document.body.appendChild(lb)
+
+      lb.querySelector(".cm3-lightbox-close").addEventListener("click", () => this.closeLightbox())
+      lb.addEventListener("click", (e) => {
+        if (e.target === lb) this.closeLightbox()
+      })
+      lb.querySelector(".cm3-lightbox-prev").addEventListener("click", () => this.lightboxMove(-1))
+      lb.querySelector(".cm3-lightbox-next").addEventListener("click", () => this.lightboxMove(1))
+
+      document.addEventListener("keydown", (e) => {
+        if (!this.lightboxOpen) return
+        if (e.key === "Escape") this.closeLightbox()
+        if (e.key === "ArrowLeft") this.lightboxMove(-1)
+        if (e.key === "ArrowRight") this.lightboxMove(1)
+      })
+    }
+
+    lb.classList.add("open")
+    this.updateLightbox()
+  }
+
+  lightboxMove(dir) {
+    if (!this.carouselImages.length) return
+    this.carouselIndex = (this.carouselIndex + dir + this.carouselImages.length) % this.carouselImages.length
+    this.updateLightbox()
+
+    const panelEl = document.getElementById(this.containerId + "-detail")
+    if (panelEl) this.updateCarouselPosition(panelEl.querySelector(".cm3-carousel"))
+  }
+
+  updateLightbox() {
+    const lb = document.querySelector(".cm3-lightbox")
+    if (!lb || !this.carouselImages.length) return
+
+    lb.querySelector(".cm3-lightbox-img").src = this.carouselImages[this.carouselIndex]
+    lb.querySelector(".cm3-lightbox-count").textContent = `${this.carouselIndex + 1}/${this.carouselImages.length}`
+
+    const multi = this.carouselImages.length > 1
+    lb.querySelector(".cm3-lightbox-prev").style.display = multi ? "" : "none"
+    lb.querySelector(".cm3-lightbox-next").style.display = multi ? "" : "none"
+  }
+
+  closeLightbox() {
+    this.lightboxOpen = false
+    const lb = document.querySelector(".cm3-lightbox")
+    if (lb) lb.classList.remove("open")
   }
 
   addBuildingMarker() {
@@ -682,146 +880,90 @@ class ClearMap3 {
     // Initialize all POIs as active
     this.initializeActivePois()
 
-    // Toggle filters panel
-    const toggleBtn = filtersEl.querySelector(".toggle-filters")
-    if (toggleBtn) {
-      toggleBtn.addEventListener("click", () => {
-        filtersEl.classList.toggle("collapsed")
-        this.animateFiltersToggle(filtersEl)
+    const toggleBtn = filtersEl.querySelector(".cm3-filter-toggle")
+    const headerEl = filtersEl.querySelector(".cm3-filter-header")
+    const dragHandle = filtersEl.querySelector(".cm3-drag-handle")
+
+    const toggleCollapsed = () => {
+      const isCollapsed = filtersEl.classList.toggle("collapsed")
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(!isCollapsed))
+      this.animateFiltersToggle(filtersEl)
+    }
+
+    if (toggleBtn) toggleBtn.addEventListener("click", toggleCollapsed)
+    if (dragHandle) dragHandle.addEventListener("click", toggleCollapsed)
+    if (headerEl) {
+      headerEl.addEventListener("click", (e) => {
+        if (this.getBreakpoint() !== "mobile") return
+        if (e.target.closest(".cm3-filter-toggle")) return // avoid double-firing with the chevron button
+        toggleCollapsed()
       })
     }
 
-    // Category toggles
-    filtersEl.querySelectorAll(".category-header").forEach((header) => {
-      const expandBtn = header.querySelector(".category-expand")
-      const categoryEl = header.closest(".filter-category")
-      const poisEl = categoryEl.querySelector(".category-pois")
-      const categoryToggle = header.querySelector(".category-toggle")
+    // Category chips: click selects/deselects a category and opens/closes its POI list
+    filtersEl.querySelectorAll(".cm3-chip").forEach((chip) => {
+      chip.addEventListener("click", () => {
+        const catKey = chip.dataset.category
+        const isCurrentlyFiltered = this.filteredCategory === catKey
+        const listEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${catKey}"]`)
 
-      // Expand/collapse POIs (only when showItems is enabled)
-      if (this.showItems && expandBtn && poisEl) {
-        expandBtn.addEventListener("click", (e) => {
-          e.stopPropagation() // Prevent triggering category filter
-          const isExpanded = poisEl.style.display !== "none"
-          poisEl.style.display = isExpanded ? "none" : "block"
-          expandBtn.classList.toggle("expanded", !isExpanded)
-          expandBtn.setAttribute("aria-expanded", String(!isExpanded))
-          this.animateAccordion(poisEl, !isExpanded)
-        })
-      }
+        if (isCurrentlyFiltered) {
+          // Deselect - show all categories, collapse the list
+          this.filteredCategory = null
+          this.activeCategories = new Set(Object.keys(this.data.categories || {}))
+          this.activePois.clear()
+          this.initializeActivePois()
 
-      // Filter by category on click (toggle)
-      if (categoryToggle) {
-        categoryToggle.addEventListener("click", (e) => {
-          const catKey = categoryEl.dataset.category
-          const isCurrentlyFiltered = this.filteredCategory === catKey
-
-          if (isCurrentlyFiltered) {
-            // Turn OFF filter - show all categories
-            this.filteredCategory = null
-            this.activeCategories = new Set(Object.keys(this.data.categories || {}))
-            this.activePois.clear()
-            Object.keys(this.data.pois).forEach((category) => {
-              this.data.pois[category].forEach((poi, idx) => {
-                this.activePois.add(`${category}-${idx}`)
-              })
-            })
-
-            // Update UI: remove inactive and filtered classes
-            filtersEl.querySelectorAll(".filter-category").forEach((fc) => {
-              fc.classList.remove("inactive")
-              fc.classList.remove("filtered")
-            })
-            filtersEl.querySelectorAll(".poi-item").forEach((poiEl) => poiEl.classList.remove("inactive"))
-            this.updateCategoryIcon(catKey, false)
-
-            // Collapse POI list (only if showItems is enabled)
-            if (this.showItems && poisEl && expandBtn) {
-              poisEl.style.display = "none"
-              expandBtn.classList.remove("expanded")
-              expandBtn.setAttribute("aria-expanded", "false")
-              this.animateAccordion(poisEl, false)
-            }
-          } else {
-            // Turn ON filter or SWITCH to this category
-            const previousCategory = this.filteredCategory
-
-            // If switching from another category, collapse and reset its state
-            if (previousCategory) {
-              const prevCategoryEl = filtersEl.querySelector(`.filter-category[data-category="${previousCategory}"]`)
-              if (prevCategoryEl) {
-                prevCategoryEl.classList.remove("filtered")
-                const prevPoisEl = prevCategoryEl.querySelector(".category-pois")
-                const prevExpandBtn = prevCategoryEl.querySelector(".category-expand")
-                if (this.showItems && prevPoisEl) {
-                  prevPoisEl.style.display = "none"
-                  if (prevExpandBtn) prevExpandBtn.classList.remove("expanded")
-                  if (prevExpandBtn) prevExpandBtn.setAttribute("aria-expanded", "false")
-                  this.animateAccordion(prevPoisEl, false)
-                }
-                this.updateCategoryIcon(previousCategory, false)
-              }
-            }
-
-            // Set new filter
-            this.filteredCategory = catKey
-            this.activeCategories = new Set([catKey])
-            this.activePois.clear()
-            if (this.data.pois[catKey]) {
-              this.data.pois[catKey].forEach((poi, idx) => {
-                this.activePois.add(`${catKey}-${idx}`)
-              })
-            }
-
-            // Update UI: mark other categories inactive, add filtered class to this one
-            filtersEl.querySelectorAll(".filter-category").forEach((fc) => {
-              fc.classList.toggle("inactive", fc !== categoryEl)
-              fc.classList.remove("filtered")
-            })
-            categoryEl.classList.add("filtered")
-            filtersEl.querySelectorAll(".poi-item").forEach((poiEl) => poiEl.classList.remove("inactive"))
-            this.updateCategoryIcon(catKey, true)
-
-            // Expand POI list (only if showItems is enabled)
-            if (this.showItems && poisEl && expandBtn) {
-              poisEl.style.display = "block"
-              expandBtn.classList.add("expanded")
-              poisEl.setAttribute("aria-expanded", "true")
-              this.animateAccordion(poisEl, true)
-            }
+          filtersEl.querySelectorAll(".cm3-chip").forEach((c) => c.classList.remove("active"))
+          if (listEl) this.closePoiList(listEl)
+        } else {
+          // Select (switching from another category closes its list first)
+          const previousCategory = this.filteredCategory
+          if (previousCategory) {
+            const prevListEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${previousCategory}"]`)
+            if (prevListEl) this.closePoiList(prevListEl)
           }
 
-          this.updateMap()
-        })
-      }
+          this.filteredCategory = catKey
+          this.activeCategories = new Set([catKey])
+          this.activePois.clear()
+          if (this.data.pois[catKey]) {
+            this.data.pois[catKey].forEach((poi, idx) => {
+              this.activePois.add(`${catKey}-${idx}`)
+            })
+          }
+
+          filtersEl.querySelectorAll(".cm3-chip").forEach((c) => c.classList.toggle("active", c === chip))
+          if (listEl) this.openPoiList(listEl)
+        }
+
+        this.updateMap()
+      })
     })
 
-    // Individual POI toggles: show only that POI and center map
-    filtersEl.querySelectorAll(".poi-item").forEach((poiEl) => {
-      poiEl.addEventListener("click", (e) => {
-        const poiId = poiEl.dataset.poi
-        this.activePois = new Set([poiId])
-        // Mark UI
-        filtersEl.querySelectorAll(".poi-item").forEach((el) => el.classList.toggle("inactive", el !== poiEl))
-        this.updateMap()
-        // Center map on POI and show popup
+    // POI rows: hover highlights the pin, click flies to it and opens the detail panel
+    filtersEl.querySelectorAll(".cm3-poi-row").forEach((row) => {
+      row.addEventListener("mouseenter", () => this.highlightPoi(row.dataset.poi))
+      row.addEventListener("mouseleave", () => this.unhighlightPoi())
+
+      row.addEventListener("click", () => {
+        const poiId = row.dataset.poi
         const [catKey, idx] = poiId.split("-")
         const poi = this.data.pois[catKey]?.[parseInt(idx, 10)]
-        if (poi && poi.lng && poi.lat) {
-          const coordinates = [poi.lng, poi.lat]
-          // Offset to position POI in lower third of viewport, giving popup room above
-          const mapContainer = this.map.getContainer()
-          const offsetY = mapContainer.offsetHeight * 0.2 // Push POI down 20% from center
-          this.map.easeTo({
-            center: coordinates,
-            zoom: Math.max(this.data.zoom, 16),
-            offset: [0, -offsetY] // Negative Y shifts the center point up, so POI appears lower
-          })
-          // Show popup after animation completes
-          this.map.once("moveend", () => {
-            this.showPoiPopup(poi, coordinates)
-          })
-        }
+        if (!poi || !poi.lng || !poi.lat) return
+
+        const coordinates = [poi.lng, poi.lat]
+        const isOverlay = this.data.poiPanelMode !== "push" && this.getBreakpoint() !== "mobile"
+
+        this.map.flyTo({
+          center: coordinates,
+          zoom: Math.max(this.data.zoom, 16),
+          padding: isOverlay ? { top: 0, bottom: 0, left: 0, right: this.getDetailPanelWidth() } : { top: 0, bottom: 0, left: 0, right: 0 },
+        })
+
+        this.map.once("moveend", () => {
+          this.openDetailPanel(poiId)
+        })
       })
     })
 
@@ -832,6 +974,30 @@ class ClearMap3 {
         const isVisible = e.target.checked
         this.toggleSubwayLines(isVisible)
       })
+    }
+  }
+
+  /**
+   * Open/close a .cm3-poi-list accordion. GSAP animates height 0<->auto;
+   * without GSAP we fall back to an instant toggle.
+   */
+  openPoiList(el) {
+    el.classList.add("open")
+    if (typeof gsap !== "undefined") {
+      gsap.killTweensOf(el)
+      gsap.fromTo(el, { height: 0 }, { height: "auto", duration: 0.3, ease: "power2.out" })
+    } else {
+      el.style.height = "auto"
+    }
+  }
+
+  closePoiList(el) {
+    el.classList.remove("open")
+    if (typeof gsap !== "undefined") {
+      gsap.killTweensOf(el)
+      gsap.to(el, { height: 0, duration: 0.25, ease: "power2.inOut" })
+    } else {
+      el.style.height = "0"
     }
   }
 
@@ -909,49 +1075,25 @@ class ClearMap3 {
   }
 
   /**
-   * Apply responsive height to the map.
-   * On desktop/tablet: applies to container
-   * On mobile: applies to .clear-map-3 element (container is flex auto)
+   * Apply responsive height to the container. The map element, filter panel,
+   * and detail panel are all nested inside .cm3-stage/.cm3-map-region, which
+   * are height:100% — so the container itself needs a real height at every
+   * breakpoint (unlike the old stacked mobile layout, which let it go auto).
    */
   applyResponsiveContainerHeight() {
     const containerEl = document.querySelector(`[data-map-id="${this.containerId}"]`)
-    const mapEl = document.getElementById(this.containerId)
     if (!containerEl) return
 
     const breakpoint = this.getBreakpoint()
     const mapHeight = this.data.mapHeight || {}
 
-    // Get the appropriate height value for current breakpoint
     const desktop = mapHeight.desktop || "60vh"
     const tablet = mapHeight.tablet || desktop
-    const mobile = mapHeight.mobile || "50vh" // Default mobile height
+    const mobile = mapHeight.mobile || "50vh"
 
-    let height
-    if (breakpoint === "mobile") {
-      height = mobile
-    } else if (breakpoint === "tablet") {
-      height = tablet
-    } else {
-      height = desktop
-    }
+    const height = breakpoint === "mobile" ? mobile : breakpoint === "tablet" ? tablet : desktop
+    containerEl.style.height = height
 
-    console.log("Clear Map: Applying height", height, "for breakpoint", breakpoint)
-
-    // On mobile, apply height to the map element (container is flex auto)
-    // On desktop/tablet, apply height to the container
-    if (breakpoint === "mobile") {
-      containerEl.style.height = "" // Let CSS handle container (auto)
-      if (mapEl) {
-        mapEl.style.height = height
-      }
-    } else {
-      containerEl.style.height = height
-      if (mapEl) {
-        mapEl.style.height = "" // Let CSS handle (100%)
-      }
-    }
-
-    // Resize map to fit new dimensions
     if (this.map) {
       setTimeout(() => {
         this.map.resize()
@@ -960,96 +1102,29 @@ class ClearMap3 {
   }
 
   /**
-   * Apply responsive styles to the filter panel.
+   * Apply responsive styles to the filter panel: visibility and frosted glass.
+   * (Width/height/list-style/header/items toggles were pills-era WPBakery
+   * params and no longer exist — the panel is a fixed-design floating card.)
    */
   applyResponsiveStyles() {
     const filtersEl = document.getElementById(this.containerId + "-filters")
-    const containerEl = document.querySelector(`[data-map-id="${this.containerId}"]`)
     if (!filtersEl) return
 
-    const breakpoint = this.getBreakpoint()
-
-    // Get responsive values
     const showFilters = this.getResponsiveValue(this.data.showFilters, "1")
-    const width = this.getResponsiveValue(this.data.filtersWidth, "320px")
-    const height = this.getResponsiveValue(this.data.filtersHeight, "auto")
-    const style = this.getResponsiveValue(this.data.filtersStyle, "list")
-    const bgTransparent = this.getResponsiveValue(this.data.filtersBgTransparent, "0")
-    const showHeader = this.getResponsiveValue(this.data.filtersShowHeader, "1")
-    const showItems = this.getResponsiveValue(this.data.filtersShowItems, "1")
 
-    // Debug log
-    console.log("Clear Map applyResponsiveStyles:", {
-      breakpoint,
-      showFilters,
-      width,
-      height,
-      style,
-      showHeader,
-      showItems
-    })
-
-    // Apply show/hide filter panel
     if (showFilters === "0" || showFilters === 0) {
       filtersEl.style.display = "none"
-      return // Don't apply other styles if hidden
-    } else {
-      filtersEl.style.display = ""
+      return
     }
+    filtersEl.style.display = ""
 
-    // Apply width (only on desktop/tablet, mobile is 100%)
-    if (breakpoint !== "mobile" && width) {
-      filtersEl.style.width = width
-    } else {
-      filtersEl.style.width = ""
-    }
-
-    // Apply height
-    if (height && height !== "auto") {
-      filtersEl.style.height = height
-      filtersEl.style.maxHeight = height
-    } else {
-      filtersEl.style.height = ""
-      filtersEl.style.maxHeight = ""
-    }
-
-    // Apply style class
-    filtersEl.classList.remove("filter-style-list", "filter-style-pills")
-    filtersEl.classList.add("filter-style-" + style)
-
-    // Apply transparent background
-    if (bgTransparent === "1" || bgTransparent === 1) {
-      filtersEl.classList.add("bg-transparent")
-    } else {
-      filtersEl.classList.remove("bg-transparent")
-    }
-
-    // Apply show/hide header
-    if (showHeader === "0" || showHeader === 0) {
-      filtersEl.classList.add("no-header")
-    } else {
-      filtersEl.classList.remove("no-header")
-    }
-
-    // Apply show/hide individual items
-    if (showItems === "0" || showItems === 0) {
-      filtersEl.classList.add("no-items")
-    } else {
-      filtersEl.classList.remove("no-items")
-    }
-
-    // Apply frosted glass effect
     const frostedGlass = this.getResponsiveValue(this.data.frostedGlass, "none")
-
-    // Remove all frosted classes first
-    filtersEl.classList.remove("filters-frosted", "pills-frosted")
-
-    // Apply based on setting
+    filtersEl.classList.remove("cm3-panel-frosted", "cm3-chips-frosted")
     if (frostedGlass === "panel" || frostedGlass === "both") {
-      filtersEl.classList.add("filters-frosted")
+      filtersEl.classList.add("cm3-panel-frosted")
     }
     if (frostedGlass === "buttons" || frostedGlass === "both") {
-      filtersEl.classList.add("pills-frosted")
+      filtersEl.classList.add("cm3-chips-frosted")
     }
   }
 
@@ -1083,43 +1158,39 @@ class ClearMap3 {
 
   /**
    * Update mobile display mode based on current breakpoint.
+   * mobileFilters is either "drawer" (bottom sheet, peeking header by default)
+   * or "hidden". The drawer reuses the same .collapsed class/toggle as the
+   * desktop chevron — CSS just interprets it as a translateY sheet instead
+   * of a height collapse at this breakpoint.
    */
   updateMobileMode() {
     const filtersEl = document.getElementById(this.containerId + "-filters")
-    const containerEl = document.querySelector(`[data-map-id="${this.containerId}"]`)
-    if (!filtersEl || !containerEl) return
+    if (!filtersEl) return
 
     const breakpoint = this.getBreakpoint()
 
-    // Remove all mobile mode classes first
-    filtersEl.classList.remove("mobile-filters-hidden", "mobile-filters-below", "mobile-filters-above", "mobile-drawer")
-    containerEl.classList.remove("mobile-drawer-mode")
+    filtersEl.classList.remove("cm3-mobile-hidden", "cm3-mobile-drawer")
 
-    // Only apply mobile modes on mobile breakpoint
-    if (breakpoint !== "mobile") return
-
-    const mobileMode = this.data.mobileFilters || "below"
-    const mobileStyle = this.data.mobileFiltersStyle || "inherit"
-
-    console.log("Clear Map: Mobile mode =", mobileMode)
-
-    // Apply mobile display mode
-    if (mobileMode === "hidden") {
-      filtersEl.classList.add("mobile-filters-hidden")
-    } else if (mobileMode === "drawer") {
-      containerEl.classList.add("mobile-drawer-mode")
-      filtersEl.classList.add("mobile-drawer")
-    } else if (mobileMode === "above") {
-      filtersEl.classList.add("mobile-filters-above")
-    } else {
-      // Default: "below" - filters display below map
-      filtersEl.classList.add("mobile-filters-below")
+    if (breakpoint !== "mobile") {
+      this._mobileDrawerInitialized = false
+      return
     }
 
-    // Apply mobile filter style override
-    if (mobileStyle !== "inherit") {
-      filtersEl.classList.remove("filter-style-list", "filter-style-pills")
-      filtersEl.classList.add("filter-style-" + mobileStyle)
+    const mobileMode = this.data.mobileFilters || "drawer"
+
+    if (mobileMode === "hidden") {
+      filtersEl.classList.add("cm3-mobile-hidden")
+      return
+    }
+
+    filtersEl.classList.add("cm3-mobile-drawer")
+
+    // Start peeked (collapsed) the first time we land on mobile in drawer mode
+    if (!this._mobileDrawerInitialized) {
+      filtersEl.classList.add("collapsed")
+      const toggleBtn = filtersEl.querySelector(".cm3-filter-toggle")
+      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", "false")
+      this._mobileDrawerInitialized = true
     }
   }
 
@@ -1143,47 +1214,31 @@ class ClearMap3 {
       if (entries[0].isIntersecting) {
         observer.disconnect()
         setTimeout(() => {
-          this.showPoiPopup(poi, [poi.lng, poi.lat])
+          this.openDetailPanel(`${catKey}-${poiIndex}`)
         }, 300)
       }
     }, { threshold: 0.3 })
     observer.observe(this.map.getContainer())
   }
 
+  /**
+   * Collapse/expand the filter panel body. On mobile the sheet position is
+   * driven purely by CSS transform off the .collapsed class, so GSAP only
+   * needs to run the desktop/tablet height+opacity animation.
+   */
   animateFiltersToggle(filtersEl) {
+    if (this.getBreakpoint() === "mobile") return
+
     if (typeof gsap !== "undefined") {
-      const content = filtersEl.querySelector(".filters-content")
+      const body = filtersEl.querySelector(".cm3-filter-body")
       const isCollapsed = filtersEl.classList.contains("collapsed")
 
-      gsap.to(content, {
+      gsap.to(body, {
         height: isCollapsed ? 0 : "auto",
         opacity: isCollapsed ? 0 : 1,
         duration: 0.3,
         ease: "power2.inOut",
       })
-    }
-  }
-
-  updateCategoryIcon(categoryKey, isFiltered) {
-    const filtersEl = document.getElementById(this.containerId + "-filters")
-    if (!filtersEl) return
-
-    const categoryEl = filtersEl.querySelector(`.filter-category[data-category="${categoryKey}"]`)
-    if (!categoryEl) return
-
-    const iconEl = categoryEl.querySelector(".category-icon")
-    if (!iconEl) return
-
-    if (isFiltered) {
-      iconEl.classList.add("filtered")
-    } else {
-      iconEl.classList.remove("filtered")
-    }
-  }
-
-  animateAccordion(element, isExpanding) {
-    if (typeof gsap !== "undefined" && isExpanding) {
-      gsap.fromTo(element, { height: 0, opacity: 0 }, { height: "auto", opacity: 1, duration: 0.3, ease: "power2.out" })
     }
   }
 }
