@@ -197,47 +197,38 @@ class Clear_Map3_Renderer {
 		$zoom_threshold      = $this->get_setting( $atts, 'zoom_threshold', '', 15 );
 		$show_subway_lines   = $this->get_setting( $atts, 'show_subway_lines', '', 0 );
 		$show_boundaries     = $this->get_setting( $atts, 'show_boundaries', '', 1 );
+		$enable_3d           = $this->get_setting( $atts, 'enable_3d', '', 'yes' );
+		$pitch_angle         = $this->get_setting( $atts, 'pitch_angle', '', 50 );
+		$satellite_default   = $this->get_setting( $atts, 'satellite_default', '', 'no' );
+		$show_map_options    = $this->get_setting( $atts, 'show_map_options', '', 'yes' );
 
 		// Filter panel appearance settings (responsive values from WPBakery).
-		$filters_width_raw          = $this->get_setting( $atts, 'filters_width', '', '320px' );
-		$filters_height_raw         = $this->get_setting( $atts, 'filters_height', '', 'auto' );
-		$filters_bg_color           = $this->get_setting( $atts, 'filters_bg_color', '', '#FBF8F1' );
-		$filters_bg_transparent_raw = $this->get_setting( $atts, 'filters_bg_transparent', '', 0 );
-		$filters_show_header_raw    = $this->get_setting( $atts, 'filters_show_header', '', 1 );
-		$filters_style_raw          = $this->get_setting( $atts, 'filters_style', '', 'list' );
-		$filters_pill_border        = $this->get_setting( $atts, 'filters_pill_border', '', 'category' );
-		$filters_pill_border_color  = $this->get_setting( $atts, 'filters_pill_border_color', '', '#666666' );
-		$filters_pill_bg            = $this->get_setting( $atts, 'filters_pill_bg', '', 'transparent' );
-		$filters_pill_bg_color      = $this->get_setting( $atts, 'filters_pill_bg_color', '', '#ffffff' );
-		$filters_show_items_raw     = $this->get_setting( $atts, 'filters_show_items', '', 1 );
-		$show_filters_raw           = $this->get_setting( $atts, 'show_filters', '', 1 );
-		$frosted_glass_raw          = $this->get_setting( $atts, 'frosted_glass', '', 'none' );
+		$filters_bg_color  = $this->get_setting( $atts, 'filters_bg_color', '', '#FBF8F1' );
+		$show_filters_raw  = $this->get_setting( $atts, 'show_filters', '', 1 );
+		$frosted_glass_raw = $this->get_setting( $atts, 'frosted_glass', '', 'none' );
 
 		// Parse responsive values.
-		$filters_width          = $this->parse_responsive_value( $filters_width_raw, '320px' );
-		$filters_height         = $this->parse_responsive_value( $filters_height_raw, 'auto' );
-		$filters_bg_transparent = $this->parse_responsive_value( $filters_bg_transparent_raw, '0' );
-		$filters_show_header    = $this->parse_responsive_value( $filters_show_header_raw, '1' );
-		$filters_style          = $this->parse_responsive_value( $filters_style_raw, 'list' );
-		$filters_show_items     = $this->parse_responsive_value( $filters_show_items_raw, '1' );
-		$show_filters           = $this->parse_responsive_value( $show_filters_raw, '1' );
-		$frosted_glass          = $this->parse_responsive_value( $frosted_glass_raw, 'none' );
+		$show_filters  = $this->parse_responsive_value( $show_filters_raw, '1' );
+		$frosted_glass = $this->parse_responsive_value( $frosted_glass_raw, 'none' );
 
 		// Mobile settings (WPBakery only, no global fallback).
-		$mobile_filters       = $this->get_setting( $atts, 'mobile_filters', '', 'below' );
-		$mobile_filters_style = $this->get_setting( $atts, 'mobile_filters_style', '', 'inherit' );
+		$mobile_filters = $this->get_setting( $atts, 'mobile_filters', '', 'drawer' );
+
+		// POI panel settings (WPBakery only, no global fallback).
+		$poi_panel_mode = $this->get_setting( $atts, 'poi_panel_mode', '', 'overlay' );
 
 		// Convert string values to proper types for boolean comparisons (desktop values for backward compat).
-		$show_subway_lines             = 1 === (int) $show_subway_lines;
-		$show_boundaries               = 1 === (int) $show_boundaries;
-		$show_filters_desktop          = 1 === (int) $show_filters['desktop'];
+		$show_subway_lines    = 1 === (int) $show_subway_lines;
+		$show_boundaries      = 1 === (int) $show_boundaries;
+		$enable_3d            = 'yes' === $enable_3d;
+		$pitch_angle          = max( 0, min( 85, floatval( $pitch_angle ) ) );
+		$satellite_default    = 'yes' === $satellite_default;
+		$show_map_options     = 'yes' === $show_map_options;
+		$show_filters_desktop = 1 === (int) $show_filters['desktop'];
 		// Render filter panel if ANY breakpoint shows it (JS will handle show/hide dynamically).
-		$show_filters_any_breakpoint   = $show_filters_desktop
+		$show_filters_any_breakpoint = $show_filters_desktop
 			|| 1 === (int) $show_filters['tablet']
 			|| 1 === (int) $show_filters['mobile'];
-		$filters_bg_transparent_desktop = 1 === (int) $filters_bg_transparent['desktop'];
-		$filters_show_header_desktop   = 1 === (int) $filters_show_header['desktop'];
-		$filters_show_items_desktop    = 1 === (int) $filters_show_items['desktop'];
 
 		// Prepare data for JS.
 		$map_data = array(
@@ -266,19 +257,17 @@ class Clear_Map3_Renderer {
 			'subwayDataUrl'       => CLEAR_MAP3_PLUGIN_URL . 'assets/data/nyc-subway-lines.geojson',
 			'showBoundaries'      => $show_boundaries,
 			'shapes'              => $show_boundaries ? $this->get_shapes_geojson() : null,
+			// 3D / satellite / map options settings for JS.
+			'enable3d'            => $enable_3d,
+			'pitchAngle'          => $pitch_angle,
+			'satelliteDefault'    => $satellite_default,
+			'showMapOptions'      => $show_map_options,
 			// Filter panel settings for JS (responsive).
 			'showFilters'         => $show_filters,
-			'filtersWidth'        => $filters_width,
-			'filtersHeight'       => $filters_height,
-			'filtersBgTransparent' => $filters_bg_transparent,
-			'filtersShowHeader'   => $filters_show_header,
-			'filtersStyle'        => $filters_style,
-			'filtersShowItems'    => $filters_show_items,
-			'pillBorderMode'      => $filters_pill_border,
-			'pillBorderColor'     => $filters_pill_border_color,
 			// Mobile settings for JS.
 			'mobileFilters'       => $mobile_filters,
-			'mobileFiltersStyle'  => $mobile_filters_style,
+			// POI detail panel settings for JS.
+			'poiPanelMode'        => $poi_panel_mode,
 			// Map height (responsive).
 			'mapHeight'           => $height,
 			// Frosted glass (responsive).
@@ -325,21 +314,7 @@ class Clear_Map3_Renderer {
 		}
 
 		// Build filter panel classes (use desktop values for initial render).
-		$filter_classes   = array( 'clear-map-3-filters' );
-		$filter_classes[] = 'filter-style-' . sanitize_html_class( $filters_style['desktop'] );
-
-		if ( ! $filters_show_header_desktop ) {
-			$filter_classes[] = 'no-header';
-		}
-
-		if ( ! $filters_show_items_desktop ) {
-			$filter_classes[] = 'no-items';
-		}
-
-		// Add class for transparent background (to remove shadow).
-		if ( $filters_bg_transparent_desktop ) {
-			$filter_classes[] = 'bg-transparent';
-		}
+		$filter_classes = array( 'clear-map-3-filters' );
 
 		// Add frosted glass classes based on setting.
 		$frosted_desktop = $frosted_glass['desktop'];
@@ -355,20 +330,8 @@ class Clear_Map3_Renderer {
 		// Build filter panel inline styles (desktop values for initial render).
 		$filter_inline_style = '';
 
-		// Width.
-		if ( $filters_width['desktop'] ) {
-			$filter_inline_style .= 'width: ' . esc_attr( $filters_width['desktop'] ) . ';';
-		}
-
-		// Height.
-		if ( $filters_height['desktop'] && 'auto' !== $filters_height['desktop'] ) {
-			$filter_inline_style .= 'height: ' . esc_attr( $filters_height['desktop'] ) . '; max-height: ' . esc_attr( $filters_height['desktop'] ) . ';';
-		}
-
 		// Background color.
-		if ( $filters_bg_transparent_desktop ) {
-			$filter_inline_style .= 'background-color: transparent;';
-		} elseif ( $filters_bg_color ) {
+		if ( $filters_bg_color ) {
 			$filter_inline_style .= 'background-color: ' . esc_attr( $filters_bg_color ) . ';';
 		}
 
@@ -378,7 +341,6 @@ class Clear_Map3_Renderer {
 			<div id="<?php echo esc_attr( $map_id ); ?>" class="clear-map-3"></div>
 			<?php if ( $show_filters_any_breakpoint ) : ?>
 			<div class="<?php echo esc_attr( $filter_class ); ?>" id="<?php echo esc_attr( $map_id ); ?>-filters" style="<?php echo esc_attr( $filter_inline_style ); ?>">
-				<?php if ( $filters_show_header_desktop ) : ?>
 				<div class="filters-header">
 					<h2 class="filters-title"><?php esc_html_e( 'The Area', 'clear-map-3' ); ?></h2>
 					<button class="toggle-filters" type="button">
@@ -388,7 +350,6 @@ class Clear_Map3_Renderer {
 						</svg>
 					</button>
 				</div>
-				<?php endif; ?>
 
 				<div class="filters-content">
 					<?php if ( $show_subway_lines ) : ?>
@@ -403,37 +364,8 @@ class Clear_Map3_Renderer {
 						</div>
 					<?php endif; ?>
 
-					<?php
-					// Determine pill inline styles.
-					$pill_border_inline = '';
-					$pill_bg_inline     = '';
-					if ( 'pills' === $filters_style ) {
-						if ( 'custom' === $filters_pill_border ) {
-							$pill_border_inline = '--pill-border-color: ' . esc_attr( $filters_pill_border_color ) . ';';
-						}
-						if ( 'color' === $filters_pill_bg ) {
-							$pill_bg_inline = '--pill-bg-color: ' . esc_attr( $filters_pill_bg_color ) . '; --pill-bg-hover: ' . esc_attr( $filters_pill_bg_color ) . ';';
-						}
-					}
-					?>
-
 					<?php foreach ( $categories as $cat_key => $category ) : ?>
-						<?php
-						// For pills with category color, set the CSS variable per category.
-						$category_style = '';
-						if ( 'pills' === $filters_style ) {
-							if ( 'category' === $filters_pill_border ) {
-								$category_style = '--pill-border-color: ' . esc_attr( $category['color'] ) . ';';
-							} elseif ( $pill_border_inline ) {
-								$category_style = $pill_border_inline;
-							}
-							// Add pill background color.
-							if ( $pill_bg_inline ) {
-								$category_style .= ' ' . $pill_bg_inline;
-							}
-						}
-						?>
-						<div class="filter-category" data-category="<?php echo esc_attr( $cat_key ); ?>" style="<?php echo esc_attr( $category_style ); ?>">
+						<div class="filter-category" data-category="<?php echo esc_attr( $cat_key ); ?>">
 							<div class="category-header">
 								<div class="category-toggle">
 									<span class="category-icon">
@@ -442,16 +374,13 @@ class Clear_Map3_Renderer {
 									</span>
 									<span class="category-name"><?php echo esc_html( $category['name'] ); ?></span>
 								</div>
-								<?php if ( $filters_show_items ) : ?>
 								<button class="category-expand" type="button" aria-expanded="false" aria-controls="clear-map-3-pois-<?php echo esc_attr( $cat_key ); ?>" aria-label="<?php echo esc_attr( sprintf( /* translators: %s: category name */ __( 'Toggle %s locations list', 'clear-map-3' ), $category['name'] ) ); ?>">
 									<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
 										<path d="M6 4L10 8L6 12" stroke="currentColor" stroke-width="2" fill="none" />
 									</svg>
 								</button>
-								<?php endif; ?>
 							</div>
 
-							<?php if ( $filters_show_items ) : ?>
 							<div class="category-pois" id="clear-map-3-pois-<?php echo esc_attr( $cat_key ); ?>" style="display: none;">
 								<?php
 								if ( isset( $pois[ $cat_key ] ) ) :
@@ -480,7 +409,6 @@ class Clear_Map3_Renderer {
 									<?php endforeach; ?>
 								<?php endif; ?>
 							</div>
-							<?php endif; ?>
 						</div>
 					<?php endforeach; ?>
 				</div>

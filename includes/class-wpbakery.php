@@ -390,6 +390,50 @@ class Clear_Map3_WPBakery {
 						'description' => __( 'Display imported boundary shapes (polygons) on this map. Manage shapes under Clear Map → Categories & POIs → Shapes.', 'clear-map-3' ),
 						'group'       => __( 'Map Display', 'clear-map-3' ),
 					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( '3D Map View', 'clear-map-3' ),
+						'param_name'  => 'enable_3d',
+						'value'       => array(
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+							__( 'No', 'clear-map-3' )  => 'no',
+						),
+						'std'         => 'yes',
+						'description' => __( 'Start the map tilted in 3D perspective. Users can toggle it off in Map Options.', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'textfield',
+						'heading'     => __( '3D Pitch Angle', 'clear-map-3' ),
+						'param_name'  => 'pitch_angle',
+						'value'       => '',
+						'std'         => '50',
+						'description' => __( 'Tilt angle in degrees (0-85) when 3D view is on.', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Satellite View by Default', 'clear-map-3' ),
+						'param_name'  => 'satellite_default',
+						'value'       => array(
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+							__( 'No', 'clear-map-3' )  => 'no',
+						),
+						'std'         => 'no',
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Show Map Options Control', 'clear-map-3' ),
+						'param_name'  => 'show_map_options',
+						'value'       => array(
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+							__( 'No', 'clear-map-3' )  => 'no',
+						),
+						'std'         => 'yes',
+						'description' => __( 'Corner button with 3D and Satellite toggles.', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
 
 					// =====================
 					// Filter Panel Group
@@ -407,39 +451,11 @@ class Clear_Map3_WPBakery {
 						'group'       => __( 'Filter Panel', 'clear-map-3' ),
 					),
 					array(
-						'type'        => 'cm3_responsive_textfield',
-						'heading'     => __( 'Panel Width', 'clear-map-3' ),
-						'param_name'  => 'filters_width',
-						'value'       => '',
-						'description' => __( 'Width of filter panel (e.g., 320px, 25%, 100%). Use device icons to set per breakpoint.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'cm3_responsive_textfield',
-						'heading'     => __( 'Panel Height', 'clear-map-3' ),
-						'param_name'  => 'filters_height',
-						'value'       => '',
-						'description' => __( 'Height of filter panel (e.g., 400px, auto). Use device icons to set per breakpoint.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
 						'type'        => 'colorpicker',
 						'heading'     => __( 'Background Color', 'clear-map-3' ),
 						'param_name'  => 'filters_bg_color',
 						'value'       => '',
 						'description' => __( 'Background color for the filter panel. Leave blank for global setting.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'cm3_responsive_dropdown',
-						'heading'     => __( 'Transparent Background', 'clear-map-3' ),
-						'param_name'  => 'filters_bg_transparent',
-						'value'       => array(
-							__( 'No', 'clear-map-3' )  => '0',
-							__( 'Yes', 'clear-map-3' ) => '1',
-						),
-						'std'         => '0',
-						'description' => __( 'Make the filter panel background transparent.', 'clear-map-3' ),
 						'group'       => __( 'Filter Panel', 'clear-map-3' ),
 					),
 					array(
@@ -457,123 +473,31 @@ class Clear_Map3_WPBakery {
 						'group'       => __( 'Filter Panel', 'clear-map-3' ),
 					),
 					array(
-						'type'        => 'cm3_responsive_dropdown',
-						'heading'     => __( 'Show Header', 'clear-map-3' ),
-						'param_name'  => 'filters_show_header',
-						'value'       => array(
-							__( 'Yes', 'clear-map-3' ) => '1',
-							__( 'No', 'clear-map-3' )  => '0',
-						),
-						'std'         => '1',
-						'description' => __( 'Show the "The Area" header with collapse toggle.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'cm3_responsive_dropdown',
-						'heading'     => __( 'Button Style', 'clear-map-3' ),
-						'param_name'  => 'filters_style',
-						'value'       => array(
-							__( 'List', 'clear-map-3' )          => 'list',
-							__( 'Rounded Pills', 'clear-map-3' ) => 'pills',
-						),
-						'std'         => 'list',
-						'description' => __( 'Display style for category buttons.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'dropdown',
-						'heading'     => __( 'Pill Border Color', 'clear-map-3' ),
-						'param_name'  => 'filters_pill_border',
-						'value'       => array(
-							__( 'Use Category Color', 'clear-map-3' ) => 'category',
-							__( 'Custom Color', 'clear-map-3' )       => 'custom',
-						),
-						'std'         => 'category',
-						'description' => __( 'How to color pill borders (only applies to Pills style).', 'clear-map-3' ),
-						'dependency'  => array(
-							'element' => 'filters_style',
-							'value'   => array( 'pills' ),
-						),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'colorpicker',
-						'heading'     => __( 'Custom Pill Border Color', 'clear-map-3' ),
-						'param_name'  => 'filters_pill_border_color',
-						'value'       => '',
-						'description' => __( 'Border color for all pill buttons.', 'clear-map-3' ),
-						'dependency'  => array(
-							'element' => 'filters_pill_border',
-							'value'   => array( 'custom' ),
-						),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'dropdown',
-						'heading'     => __( 'Pill Background', 'clear-map-3' ),
-						'param_name'  => 'filters_pill_bg',
-						'value'       => array(
-							__( 'Transparent', 'clear-map-3' ) => 'transparent',
-							__( 'Solid Color', 'clear-map-3' ) => 'color',
-						),
-						'std'         => 'transparent',
-						'description' => __( 'Background style for pill buttons. Use Frosted Glass Effect setting for blur effect.', 'clear-map-3' ),
-						'dependency'  => array(
-							'element' => 'filters_style',
-							'value'   => array( 'pills' ),
-						),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'colorpicker',
-						'heading'     => __( 'Pill Background Color', 'clear-map-3' ),
-						'param_name'  => 'filters_pill_bg_color',
-						'value'       => '',
-						'description' => __( 'Background color for pill buttons.', 'clear-map-3' ),
-						'dependency'  => array(
-							'element' => 'filters_pill_bg',
-							'value'   => array( 'color' ),
-						),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
-						'type'        => 'cm3_responsive_dropdown',
-						'heading'     => __( 'Show Individual Items', 'clear-map-3' ),
-						'param_name'  => 'filters_show_items',
-						'value'       => array(
-							__( 'Yes', 'clear-map-3' ) => '1',
-							__( 'No', 'clear-map-3' )  => '0',
-						),
-						'std'         => '1',
-						'description' => __( 'Show expandable POI lists under each category.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
-					),
-					array(
 						'type'        => 'dropdown',
 						'heading'     => __( 'Mobile Filter Display', 'clear-map-3' ),
 						'param_name'  => 'mobile_filters',
 						'value'       => array(
-							__( 'Below Map', 'clear-map-3' )   => 'below',
-							__( 'Above Map', 'clear-map-3' )   => 'above',
 							__( 'Bottom Drawer', 'clear-map-3' ) => 'drawer',
-							__( 'Hidden', 'clear-map-3' )      => 'hidden',
+							__( 'Hidden', 'clear-map-3' )        => 'hidden',
 						),
-						'std'         => 'below',
+						'std'         => 'drawer',
 						'description' => __( 'How the filter panel appears on mobile devices (768px and below).', 'clear-map-3' ),
 						'group'       => __( 'Filter Panel', 'clear-map-3' ),
 					),
+
+					// =====================
+					// POI Panel Group
+					// =====================
 					array(
 						'type'        => 'dropdown',
-						'heading'     => __( 'Mobile Filter Style', 'clear-map-3' ),
-						'param_name'  => 'mobile_filters_style',
+						'heading'     => __( 'Detail Panel Mode', 'clear-map-3' ),
+						'param_name'  => 'poi_panel_mode',
 						'value'       => array(
-							__( 'Inherit from Desktop', 'clear-map-3' ) => 'inherit',
-							__( 'List', 'clear-map-3' )                 => 'list',
-							__( 'Rounded Pills', 'clear-map-3' )        => 'pills',
+							__( 'Overlay', 'clear-map-3' ) => 'overlay',
+							__( 'Push', 'clear-map-3' )    => 'push',
 						),
-						'std'         => 'inherit',
-						'description' => __( 'Override the button style specifically for mobile devices.', 'clear-map-3' ),
-						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+						'std'         => 'overlay',
+						'group'       => __( 'POI Panel', 'clear-map-3' ),
 					),
 
 					// =====================

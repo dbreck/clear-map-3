@@ -59,22 +59,17 @@ class Clear_Map3_Frontend {
 				'zoom_threshold'            => '',
 				'show_subway_lines'         => '',
 				'show_boundaries'           => '',
+				'enable_3d'                 => '',
+				'pitch_angle'               => '',
+				'satellite_default'         => '',
+				'show_map_options'          => '',
 				// Filter Panel.
 				'show_filters'              => '',
-				'filters_width'             => '',
-				'filters_height'            => '',
 				'filters_bg_color'          => '',
-				'filters_bg_transparent'    => '',
 				'frosted_glass'             => '',
-				'filters_show_header'       => '',
-				'filters_style'             => '',
-				'filters_pill_border'       => '',
-				'filters_pill_border_color' => '',
-				'filters_pill_bg'           => '',
-				'filters_pill_bg_color'     => '',
-				'filters_show_items'        => '',
 				'mobile_filters'            => '',
-				'mobile_filters_style'      => '',
+				// POI Panel.
+				'poi_panel_mode'            => '',
 			),
 			$atts
 		);
