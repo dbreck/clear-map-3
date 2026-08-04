@@ -2,18 +2,6 @@ jQuery(document).ready(function ($) {
   // Initialize color pickers
   $(".color-picker").wpColorPicker()
 
-  // Initialize photo/logo upload buttons for existing images
-  $(".poi-row").each(function () {
-    const photoUrl = $(this).find(".poi-photo-url").val()
-    if (photoUrl) {
-      $(this).find(".upload-photo").text("Change").addClass("has-photo")
-    }
-    const logoUrl = $(this).find(".poi-logo-url").val()
-    if (logoUrl) {
-      $(this).find(".upload-logo").text("Change").addClass("has-photo")
-    }
-  })
-
   // Copy to clipboard functionality
   $(".copy-shortcode").on("click", function () {
     const button = $(this)
@@ -563,138 +551,6 @@ jQuery(document).ready(function ($) {
       })
   })
 
-  // Add category functionality
-  $("#add-category").on("click", function () {
-    const container = $("#categories-container")
-    const newKey = "category_" + Date.now()
-
-    const categoryHtml = `
-            <div class="category-row" data-key="${newKey}">
-                <input type="text" name="clear_map3_categories[${newKey}][name]" value="" placeholder="Category Name" />
-                <input type="text" name="clear_map3_categories[${newKey}][color]" value="#D4A574" class="color-picker" />
-                <button type="button" class="button remove-category">Remove</button>
-            </div>
-        `
-
-    container.append(categoryHtml)
-    container.find(".color-picker").last().wpColorPicker()
-  })
-
-  // Remove category functionality
-  $(document).on("click", ".remove-category", function () {
-    if (confirm("Are you sure you want to remove this category? This will also remove all POIs in this category.")) {
-      $(this).closest(".category-row").remove()
-    }
-  })
-
-  // Add POI functionality
-  $(document).on("click", ".add-poi", function () {
-    const category = $(this).data("category")
-    const container = $(this).closest(".poi-category")
-    const existingPois = container.find(".poi-row").length
-
-    if (existingPois >= 30) {
-      alert("Maximum 30 POIs per category allowed.")
-      return
-    }
-
-    const poiHtml = `
-            <div class="poi-row" data-category="${category}" data-index="${existingPois}">
-                <input type="text" name="clear_map3_pois[${category}][${existingPois}][name]" value="" placeholder="POI Name" />
-                <input type="text" name="clear_map3_pois[${category}][${existingPois}][address]" value="" placeholder="Address" />
-                <textarea name="clear_map3_pois[${category}][${existingPois}][description]" placeholder="Description"></textarea>
-                <input type="url" name="clear_map3_pois[${category}][${existingPois}][website]" value="" placeholder="Website URL" />
-                <input type="hidden" name="clear_map3_pois[${category}][${existingPois}][photo]" value="" class="poi-photo-url" />
-                <div class="poi-photo-preview" title="Photo"></div>
-                <input type="hidden" name="clear_map3_pois[${category}][${existingPois}][logo]" value="" class="poi-logo-url" />
-                <div class="poi-logo-preview" title="Logo"></div>
-                <button type="button" class="button upload-photo">Photo</button>
-                <button type="button" class="button upload-logo">Logo</button>
-                <button type="button" class="button remove-poi">Remove</button>
-            </div>
-        `
-
-    $(this).before(poiHtml)
-    updatePoiIndices(container)
-  })
-
-  // Remove POI functionality
-  $(document).on("click", ".remove-poi", function () {
-    if (confirm("Are you sure you want to remove this POI?")) {
-      const container = $(this).closest(".poi-category")
-      $(this).closest(".poi-row").remove()
-      updatePoiIndices(container)
-    }
-  })
-
-  // Photo upload functionality
-  $(document).on("click", ".upload-photo", function (e) {
-    e.preventDefault()
-
-    const button = $(this)
-    const row = button.closest(".poi-row")
-    const hiddenInput = row.find(".poi-photo-url")
-
-    const mediaUploader = wp.media({
-      title: "Select POI Photo",
-      button: {
-        text: "Use this photo",
-      },
-      multiple: false,
-      library: {
-        type: "image",
-      },
-    })
-
-    mediaUploader.on("select", function () {
-      const attachment = mediaUploader.state().get("selection").first().toJSON()
-      const thumbnailUrl = attachment.sizes && attachment.sizes.thumbnail
-        ? attachment.sizes.thumbnail.url
-        : attachment.url
-      hiddenInput.val(attachment.url)
-      button.text("Change").addClass("has-photo")
-      // Update thumbnail preview
-      const preview = row.find(".poi-photo-preview")
-      preview.addClass("has-photo").html('<img src="' + thumbnailUrl + '" alt="" />')
-    })
-
-    mediaUploader.open()
-  })
-
-  // Logo upload functionality
-  $(document).on("click", ".upload-logo", function (e) {
-    e.preventDefault()
-
-    const button = $(this)
-    const row = button.closest(".poi-row")
-    const hiddenInput = row.find(".poi-logo-url")
-
-    const mediaUploader = wp.media({
-      title: "Select POI Logo",
-      button: {
-        text: "Use this logo",
-      },
-      multiple: false,
-      library: {
-        type: "image",
-      },
-    })
-
-    mediaUploader.on("select", function () {
-      const attachment = mediaUploader.state().get("selection").first().toJSON()
-      const thumbnailUrl = attachment.sizes && attachment.sizes.thumbnail
-        ? attachment.sizes.thumbnail.url
-        : attachment.url
-      hiddenInput.val(attachment.url)
-      button.text("Change").addClass("has-photo")
-      // Update thumbnail preview
-      const preview = row.find(".poi-logo-preview")
-      preview.addClass("has-photo").html('<img src="' + thumbnailUrl + '" alt="" />')
-    })
-
-    mediaUploader.open()
-  })
-
   // SVG Media uploader for Building Icon
   $("#clear_map3_building_icon_svg_upload").on("click", function (e) {
     e.preventDefault()
@@ -737,25 +593,6 @@ jQuery(document).ready(function ($) {
     frame.open()
   })
 
-  // Update POI indices after add/remove
-  function updatePoiIndices(container) {
-    container.find(".poi-row").each(function (index) {
-      const row = $(this)
-      const category = row.data("category")
-
-      row.attr("data-index", index)
-
-      row.find("input, textarea").each(function () {
-        const input = $(this)
-        const name = input.attr("name")
-        if (name) {
-          const newName = name.replace(/\[\d+\]/, `[${index}]`)
-          input.attr("name", newName)
-        }
-      })
-    })
-  }
-
   // Form validation
   $("form").on("submit", function (e) {
     const form = $(this)
@@ -765,49 +602,26 @@ jQuery(document).ready(function ($) {
       return
     }
 
-    // Only validate on the settings and manage pages
-    if (!form.find('input[name="clear_map3_mapbox_token"], input[name="clear_map3_categories"]').length) {
+    // Only validate on the settings page
+    if (!form.find('input[name="clear_map3_mapbox_token"]').length) {
       return
     }
 
     let hasErrors = false
 
     // Check required API keys on settings page
-    if (form.find('input[name="clear_map3_mapbox_token"]').length) {
-      const mapboxToken = $('input[name="clear_map3_mapbox_token"]').val()
-      const googleApiKey = $('input[name="clear_map3_google_api_key"]').val()
+    const mapboxToken = $('input[name="clear_map3_mapbox_token"]').val()
+    const googleApiKey = $('input[name="clear_map3_google_api_key"]').val()
 
-      if (!mapboxToken.trim()) {
-        alert("Mapbox access token is required.")
-        hasErrors = true
-      }
-
-      if (!googleApiKey.trim()) {
-        alert("Google Geocoding API key is required.")
-        hasErrors = true
-      }
+    if (!mapboxToken.trim()) {
+      alert("Mapbox access token is required.")
+      hasErrors = true
     }
 
-    // Check category names on manage page
-    $('.category-row input[type="text"]').each(function () {
-      if ($(this).attr("name") && $(this).attr("name").includes("[name]") && !$(this).val().trim()) {
-        alert("All categories must have names.")
-        hasErrors = true
-        return false
-      }
-    })
-
-    // Check POI required fields on manage page
-    $(".poi-row").each(function () {
-      const name = $(this).find('input[placeholder="POI Name"]').val()
-      const address = $(this).find('input[placeholder="Address"]').val()
-
-      if (name !== undefined && address !== undefined && (!name.trim() || !address.trim())) {
-        alert("All POIs must have both name and address.")
-        hasErrors = true
-        return false
-      }
-    })
+    if (!googleApiKey.trim()) {
+      alert("Google Geocoding API key is required.")
+      hasErrors = true
+    }
 
     if (hasErrors) {
       e.preventDefault()
@@ -1053,6 +867,21 @@ jQuery(document).ready(function ($) {
       removeMedia(targetId)
     })
 
+    // Gallery: open media library for multi-image selection
+    $("#poi-gallery-add-btn").on("click", function (e) {
+      e.preventDefault()
+      openGalleryUploader()
+    })
+
+    // Gallery: remove a single thumbnail
+    $modal.on("click", ".cm3-gallery-thumb-remove", function (e) {
+      e.preventDefault()
+      const index = $(this).data("index")
+      const urls = getGalleryUrls()
+      urls.splice(index, 1)
+      setGalleryUrls(urls)
+    })
+
     // Close on escape key
     $(document).on("keydown", function (e) {
       if (e.key === "Escape" && $modal.is(":visible")) {
@@ -1147,6 +976,8 @@ jQuery(document).ready(function ($) {
       $("#poi-logo-preview").html('<img src="' + poi.logo + '" alt="" />')
       $(".media-remove-btn[data-target='poi-logo']").show()
     }
+
+    setGalleryUrls(Array.isArray(poi.gallery) ? poi.gallery : [])
   }
 
   function resetMediaPreviews() {
@@ -1155,6 +986,69 @@ jQuery(document).ready(function ($) {
     $("#poi-photo-preview").html('<span class="dashicons dashicons-format-image no-media"></span>')
     $("#poi-logo-preview").html('<span class="dashicons dashicons-store no-media"></span>')
     $(".media-remove-btn").hide()
+    setGalleryUrls([])
+  }
+
+  // ----------------------------------------
+  // POI gallery helpers
+  // ----------------------------------------
+
+  function getGalleryUrls() {
+    try {
+      const parsed = JSON.parse($("#poi-gallery").val() || "[]")
+      return Array.isArray(parsed) ? parsed : []
+    } catch (e) {
+      return []
+    }
+  }
+
+  function setGalleryUrls(urls) {
+    $("#poi-gallery").val(JSON.stringify(urls))
+    renderGalleryStrip(urls)
+  }
+
+  function renderGalleryStrip(urls) {
+    const $strip = $("#poi-gallery-strip")
+    $strip.empty()
+
+    urls.forEach(function (url, index) {
+      $strip.append(
+        $("<div>")
+          .addClass("cm3-gallery-thumb")
+          .append($("<img>").attr("src", url).attr("alt", ""))
+          .append(
+            $("<button>")
+              .attr("type", "button")
+              .addClass("cm3-gallery-thumb-remove")
+              .attr("data-index", index)
+              .attr("title", "Remove")
+              .html("&times;")
+          )
+      )
+    })
+  }
+
+  function openGalleryUploader() {
+    const frame = wp.media({
+      title: "Select Gallery Images",
+      button: { text: "Add to Gallery" },
+      multiple: "add",
+      library: { type: "image" },
+    })
+
+    frame.on("select", function () {
+      const selection = frame.state().get("selection").toJSON()
+      const urls = getGalleryUrls()
+
+      selection.forEach(function (attachment) {
+        const url = attachment.sizes && attachment.sizes.large ? attachment.sizes.large.url : attachment.url
+        urls.push(url)
+      })
+
+      setGalleryUrls(urls)
+    })
+
+    frame.open()
   }
 
   function closePoiModal() {
@@ -1219,6 +1113,7 @@ jQuery(document).ready(function ($) {
       website: $("#poi-website").val(),
       photo: $("#poi-photo").val(),
       logo: $("#poi-logo").val(),
+      gallery: $("#poi-gallery").val(),
       lat: $("#poi-lat").val(),
       lng: $("#poi-lng").val(),
       coordinate_source: $("#poi-coordinate-source").val(),
@@ -1315,9 +1210,19 @@ jQuery(document).ready(function ($) {
       })
   }
 
+  // Titles and fallback dashicons for the generic single-image media fields
+  // (POI photo/logo, category icon). Keyed by the field's target id.
+  const MEDIA_FIELD_META = {
+    "poi-photo": { title: "Select POI Photo", icon: "dashicons-format-image" },
+    "poi-logo": { title: "Select POI Logo", icon: "dashicons-store" },
+    "category-icon": { title: "Select Category Icon", icon: "dashicons-tag" },
+  }
+
   function openMediaUploader(targetId) {
+    const meta = MEDIA_FIELD_META[targetId] || { title: "Select Image" }
+
     const frame = wp.media({
-      title: targetId === "poi-photo" ? "Select POI Photo" : "Select POI Logo",
+      title: meta.title,
       button: { text: "Use this image" },
       multiple: false,
       library: { type: "image" },
@@ -1339,9 +1244,9 @@ jQuery(document).ready(function ($) {
   }
 
   function removeMedia(targetId) {
+    const meta = MEDIA_FIELD_META[targetId] || { icon: "dashicons-format-image" }
     $("#" + targetId).val("")
-    const icon = targetId === "poi-photo" ? "dashicons-format-image" : "dashicons-store"
-    $("#" + targetId + "-preview").html('<span class="dashicons ' + icon + ' no-media"></span>')
+    $("#" + targetId + "-preview").html('<span class="dashicons ' + meta.icon + ' no-media"></span>')
     $(".media-remove-btn[data-target='" + targetId + "']").hide()
   }
 
@@ -1382,6 +1287,19 @@ jQuery(document).ready(function ($) {
       saveCategory()
     })
 
+    // Icon media upload/remove buttons
+    $modal.on("click", ".media-upload-btn", function (e) {
+      e.preventDefault()
+      const targetId = $(this).data("target")
+      openMediaUploader(targetId)
+    })
+
+    $modal.on("click", ".media-remove-btn", function (e) {
+      e.preventDefault()
+      const targetId = $(this).data("target")
+      removeMedia(targetId)
+    })
+
     // Initialize color picker when modal opens
     $(document).on("modalOpen", "#category-modal", function () {
       if (!$("#category-color").data("wpColorPicker")) {
@@ -1415,6 +1333,7 @@ jQuery(document).ready(function ($) {
       $("#category-is-new").val("true")
       $("#category-name").val("")
       $("#category-color").wpColorPicker("color", "#D4A574")
+      removeMedia("category-icon")
 
       $modal.fadeIn(200)
       $modal.trigger("modalOpen")
@@ -1428,12 +1347,21 @@ jQuery(document).ready(function ($) {
       const $card = $('.category-card[data-category-key="' + categoryKey + '"]')
       const name = $card.find(".category-name").text()
       const color = $card.find(".category-color-swatch").css("background-color")
+      const icon = $card.data("icon") || ""
 
       $("#category-name").val(name)
 
       // Convert RGB to hex if needed
       const hexColor = rgbToHex(color) || "#D4A574"
       $("#category-color").wpColorPicker("color", hexColor)
+
+      if (icon) {
+        $("#category-icon").val(icon)
+        $("#category-icon-preview").html('<img src="' + icon + '" alt="" />')
+        $(".media-remove-btn[data-target='category-icon']").show()
+      } else {
+        removeMedia("category-icon")
+      }
 
       $modal.fadeIn(200)
       $modal.trigger("modalOpen")
@@ -1480,6 +1408,7 @@ jQuery(document).ready(function ($) {
         is_new: $("#category-is-new").val(),
         name: name,
         color: $("#category-color").wpColorPicker("color"),
+        icon: $("#category-icon").val(),
       },
       function (response) {
         if (response.success) {
