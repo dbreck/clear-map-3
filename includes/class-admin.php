@@ -117,7 +117,7 @@ class Clear_Map3_Admin
     {
         // API Configuration.
         register_setting('clear_map3_settings', 'clear_map3_mapbox_token');
-        register_setting('clear_map3_settings', 'clear_map3_mapbox_style');
+        register_setting('clear_map3_theme', 'clear_map3_mapbox_style');
         register_setting('clear_map3_settings', 'clear_map3_stadia_key');
         register_setting('clear_map3_settings', 'clear_map3_google_api_key');
 
@@ -413,9 +413,23 @@ class Clear_Map3_Admin
                         </div>
                         <div class="settings-card-body">
                             <div class="settings-field">
+                                <label for="clear_map3_mapbox_style">
+                                    Base Map Style
+                                    <span class="optional-badge">Optional</span>
+                                    <span class="help-tip" data-tooltip="A Mapbox style URL (e.g. a custom Mapbox Studio design), OR an artistic style keyword: watercolor, toner, toner-lite, terrain (these use Stadia Maps — set the key in Settings). Leave blank for the default light theme.">?</span>
+                                </label>
+                                <input type="text" id="clear_map3_mapbox_style" name="clear_map3_mapbox_style"
+                                    value="<?php echo esc_attr(get_option('clear_map3_mapbox_style', '')); ?>"
+                                    class="widefat" placeholder="watercolor  —or—  mapbox://styles/your-username/style-id" />
+                                <p class="field-description">
+                                    Enter <code>watercolor</code> (or <code>toner</code>, <code>toner-lite</code>, <code>terrain</code>) for a Stamen artistic map, or paste a <a href="https://studio.mapbox.com/" target="_blank">Mapbox Studio</a> style URL. Blank = default light style. The theme preset below layers on top of whatever style is set here.
+                                </p>
+                            </div>
+
+                            <div class="settings-field">
                                 <label for="clear_map3_theme_preset">
                                     Theme Preset
-                                    <span class="help-tip" data-tooltip="Light and Dark are curated colour bundles applied on top of whatever base map style is set in Settings. Custom exposes the individual overrides. None applies no colour overrides.">?</span>
+                                    <span class="help-tip" data-tooltip="Light and Dark are curated colour bundles applied on top of the base map style above. Custom exposes the individual overrides. None applies no colour overrides.">?</span>
                                 </label>
                                 <?php $theme_preset = get_option('clear_map3_theme_preset', 'none'); ?>
                                 <select id="clear_map3_theme_preset" name="clear_map3_theme_preset" class="widefat">
@@ -425,7 +439,7 @@ class Clear_Map3_Admin
                                     <option value="custom" <?php selected($theme_preset, 'custom'); ?>>Custom</option>
                                 </select>
                                 <p class="field-description">
-                                    <strong>Light</strong> and <strong>Dark</strong> are curated bundles applied over the base map style set in Settings &rsaquo; API Configuration. <strong>Custom</strong> exposes the individual overrides below. <strong>None</strong> applies no colour overrides. Base Map POI Labels applies with any preset.
+                                    <strong>Light</strong> and <strong>Dark</strong> are curated bundles applied over the Base Map Style above. <strong>Custom</strong> exposes the individual overrides below. <strong>None</strong> applies no colour overrides. Base Map POI Labels applies with any preset.
                                 </p>
                             </div>
 
@@ -553,20 +567,6 @@ class Clear_Map3_Admin
                                     class="widefat" placeholder="pk.eyJ1..." />
                                 <p class="field-description">
                                     <a href="https://account.mapbox.com/access-tokens/" target="_blank">Get your Mapbox token →</a>
-                                </p>
-                            </div>
-
-                            <div class="settings-field">
-                                <label for="clear_map3_mapbox_style">
-                                    Map Style
-                                    <span class="optional-badge">Optional</span>
-                                    <span class="help-tip" data-tooltip="A Mapbox style URL (e.g. a custom Mapbox Studio design), OR an artistic style keyword: watercolor, toner, toner-lite, terrain (these use Stadia Maps — set the key below). Leave blank for the default light theme.">?</span>
-                                </label>
-                                <input type="text" id="clear_map3_mapbox_style" name="clear_map3_mapbox_style"
-                                    value="<?php echo esc_attr(get_option('clear_map3_mapbox_style', '')); ?>"
-                                    class="widefat" placeholder="watercolor  —or—  mapbox://styles/your-username/style-id" />
-                                <p class="field-description">
-                                    Enter <code>watercolor</code> (or <code>toner</code>, <code>toner-lite</code>, <code>terrain</code>) for a Stamen artistic map, or paste a <a href="https://studio.mapbox.com/" target="_blank">Mapbox Studio</a> style URL. Blank = default light style.
                                 </p>
                             </div>
 
