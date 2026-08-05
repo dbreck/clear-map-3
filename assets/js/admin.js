@@ -2,6 +2,18 @@ jQuery(document).ready(function ($) {
   // Initialize color pickers
   $(".color-picker").wpColorPicker()
 
+  // Map Theme: the custom overrides only apply to the "custom" preset
+  const $themePreset = $("#clear_map3_theme_preset")
+  if ($themePreset.length) {
+    const $themeCustomFields = $("#cm3-theme-custom-fields")
+    const syncThemeCustomFields = function () {
+      $themeCustomFields.toggleClass("hidden", $themePreset.val() !== "custom")
+    }
+
+    $themePreset.on("change", syncThemeCustomFields)
+    syncThemeCustomFields()
+  }
+
   // Copy to clipboard functionality
   $(".copy-shortcode").on("click", function () {
     const button = $(this)

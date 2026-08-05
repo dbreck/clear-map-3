@@ -62,6 +62,16 @@ class Clear_Map3_Admin
             array($this, 'settings_page')
         );
 
+        // Map Theme submenu
+        add_submenu_page(
+            'clear-map-3',
+            'Map Theme',
+            'Map Theme',
+            'manage_options',
+            'clear-map-3-theme',
+            array($this, 'theme_page')
+        );
+
         // Import POIs submenu
         add_submenu_page(
             'clear-map-3',
@@ -127,9 +137,88 @@ class Clear_Map3_Admin
             'default'           => '1',
         ));
 
+        // Map Theme.
+        register_setting('clear_map3_theme', 'clear_map3_theme_preset', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_preset'),
+            'default'           => 'none',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_label_color', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_color'),
+            'default'           => '',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_halo_color', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_color'),
+            'default'           => '',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_halo_width', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_halo_width'),
+            'default'           => '',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_water_color', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_color'),
+            'default'           => '',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_land_color', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_color'),
+            'default'           => '',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_road_color', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_color'),
+            'default'           => '',
+        ));
+        register_setting('clear_map3_theme', 'clear_map3_theme_poi_labels', array(
+            'type'              => 'string',
+            'sanitize_callback' => array($this, 'sanitize_theme_poi_labels'),
+            'default'           => 'show',
+        ));
+
         // Categories and POIs.
         register_setting('clear_map3_categories_pois', 'clear_map3_categories');
         register_setting('clear_map3_categories_pois', 'clear_map3_pois');
+    }
+
+    /**
+     * Sanitize the map theme preset. Anything unrecognized falls back to 'none'.
+     */
+    public function sanitize_theme_preset($value)
+    {
+        return in_array($value, array('none', 'light', 'dark', 'custom'), true) ? $value : 'none';
+    }
+
+    /**
+     * Sanitize the base-map POI label visibility. Anything unrecognized falls back to 'show'.
+     */
+    public function sanitize_theme_poi_labels($value)
+    {
+        return in_array($value, array('show', 'hide'), true) ? $value : 'show';
+    }
+
+    /**
+     * Sanitize a theme color. An empty string means "leave this property alone",
+     * so invalid input is normalized to '' rather than null/false.
+     */
+    public function sanitize_theme_color($value)
+    {
+        $color = sanitize_hex_color($value);
+        return $color ? $color : '';
+    }
+
+    /**
+     * Sanitize the label halo width. Blank means "leave it alone"; otherwise clamp to 0-10.
+     */
+    public function sanitize_theme_halo_width($value)
+    {
+        if ('' === trim((string) $value)) {
+            return '';
+        }
+        return (string) min(10, max(0, floatval($value)));
     }
 
     public function enqueue_admin_scripts($hook)
@@ -299,6 +388,136 @@ class Clear_Map3_Admin
                     </div>
                 </div>
             </div>
+        </div>
+    <?php
+    }
+
+    public function theme_page()
+    {
+    ?>
+        <div class="wrap clear-map-3-admin">
+            <h1>Map Theme</h1>
+            <p class="settings-subtitle">Re-style the base map at runtime &mdash; curated presets or your own colour overrides</p>
+
+            <form method="post" action="options.php">
+                <?php settings_fields('clear_map3_theme'); ?>
+
+                <div class="settings-grid">
+                    <!-- Map Theme Card -->
+                    <div class="settings-card">
+                        <div class="settings-card-header">
+                            <h2>
+                                <span class="dashicons dashicons-art"></span>
+                                Map Theme
+                            </h2>
+                        </div>
+                        <div class="settings-card-body">
+                            <div class="settings-field">
+                                <label for="clear_map3_theme_preset">
+                                    Theme Preset
+                                    <span class="help-tip" data-tooltip="Light and Dark are curated colour bundles applied on top of whatever base map style is set in Settings. Custom exposes the individual overrides. None applies no colour overrides.">?</span>
+                                </label>
+                                <?php $theme_preset = get_option('clear_map3_theme_preset', 'none'); ?>
+                                <select id="clear_map3_theme_preset" name="clear_map3_theme_preset" class="widefat">
+                                    <option value="none" <?php selected($theme_preset, 'none'); ?>>None — use the base style as-is</option>
+                                    <option value="light" <?php selected($theme_preset, 'light'); ?>>Light</option>
+                                    <option value="dark" <?php selected($theme_preset, 'dark'); ?>>Dark</option>
+                                    <option value="custom" <?php selected($theme_preset, 'custom'); ?>>Custom</option>
+                                </select>
+                                <p class="field-description">
+                                    <strong>Light</strong> and <strong>Dark</strong> are curated bundles applied over the base map style set in Settings &rsaquo; API Configuration. <strong>Custom</strong> exposes the individual overrides below. <strong>None</strong> applies no colour overrides. Base Map POI Labels applies with any preset.
+                                </p>
+                            </div>
+
+                            <div id="cm3-theme-custom-fields" class="conditional-field cm3-theme-custom-fields<?php echo 'custom' === $theme_preset ? '' : ' hidden'; ?>">
+                                <div class="settings-field">
+                                    <label for="clear_map3_theme_label_color">
+                                        Label Text Color
+                                        <span class="help-tip" data-tooltip="Colour of the base map's place labels (cities, neighbourhoods, streets).">?</span>
+                                    </label>
+                                    <input type="text" id="clear_map3_theme_label_color" name="clear_map3_theme_label_color"
+                                        value="<?php echo esc_attr(get_option('clear_map3_theme_label_color', '')); ?>"
+                                        class="color-picker" />
+                                </div>
+
+                                <div class="settings-field">
+                                    <label for="clear_map3_theme_halo_color">
+                                        Label Halo Color
+                                        <span class="help-tip" data-tooltip="The halo is the outline drawn behind label text. A contrasting halo keeps labels readable over satellite imagery and busy backgrounds.">?</span>
+                                    </label>
+                                    <input type="text" id="clear_map3_theme_halo_color" name="clear_map3_theme_halo_color"
+                                        value="<?php echo esc_attr(get_option('clear_map3_theme_halo_color', '')); ?>"
+                                        class="color-picker" />
+                                </div>
+
+                                <div class="settings-field">
+                                    <label for="clear_map3_theme_halo_width">
+                                        Label Halo Width
+                                        <span class="help-tip" data-tooltip="How thick the outline behind label text is, in pixels. 0-10; around 1-2 is enough to keep labels legible over satellite imagery.">?</span>
+                                    </label>
+                                    <input type="number" id="clear_map3_theme_halo_width" name="clear_map3_theme_halo_width"
+                                        value="<?php echo esc_attr(get_option('clear_map3_theme_halo_width', '')); ?>"
+                                        class="small-text" step="0.5" min="0" max="10" placeholder="1.5" />
+                                    <span class="field-unit">px</span>
+                                </div>
+
+                                <div class="settings-field">
+                                    <label for="clear_map3_theme_water_color">
+                                        Water Color
+                                        <span class="help-tip" data-tooltip="Fill colour for oceans, rivers, and lakes.">?</span>
+                                    </label>
+                                    <input type="text" id="clear_map3_theme_water_color" name="clear_map3_theme_water_color"
+                                        value="<?php echo esc_attr(get_option('clear_map3_theme_water_color', '')); ?>"
+                                        class="color-picker" />
+                                </div>
+
+                                <div class="settings-field">
+                                    <label for="clear_map3_theme_land_color">
+                                        Land Color
+                                        <span class="help-tip" data-tooltip="Background fill colour for land areas.">?</span>
+                                    </label>
+                                    <input type="text" id="clear_map3_theme_land_color" name="clear_map3_theme_land_color"
+                                        value="<?php echo esc_attr(get_option('clear_map3_theme_land_color', '')); ?>"
+                                        class="color-picker" />
+                                </div>
+
+                                <div class="settings-field">
+                                    <label for="clear_map3_theme_road_color">
+                                        Road Color
+                                        <span class="help-tip" data-tooltip="Colour of the road network drawn on the base map.">?</span>
+                                    </label>
+                                    <input type="text" id="clear_map3_theme_road_color" name="clear_map3_theme_road_color"
+                                        value="<?php echo esc_attr(get_option('clear_map3_theme_road_color', '')); ?>"
+                                        class="color-picker" />
+                                </div>
+
+                                <p class="field-description">
+                                    Leave a field empty to skip it — empty fields are simply not overridden, so the base style's own value shows through.
+                                </p>
+                            </div>
+
+                            <div class="settings-field">
+                                <label for="clear_map3_theme_poi_labels">
+                                    Base Map POI Labels
+                                    <span class="help-tip" data-tooltip="These are the base map's own points of interest — shops, restaurants, parks — not the POIs you manage in this plugin. Hiding them declutters the map behind your own markers.">?</span>
+                                </label>
+                                <?php $theme_poi_labels = get_option('clear_map3_theme_poi_labels', 'show'); ?>
+                                <select id="clear_map3_theme_poi_labels" name="clear_map3_theme_poi_labels" class="widefat">
+                                    <option value="show" <?php selected($theme_poi_labels, 'show'); ?>>Show</option>
+                                    <option value="hide" <?php selected($theme_poi_labels, 'hide'); ?>>Hide</option>
+                                </select>
+                                <p class="field-description">
+                                    Controls the base map's built-in points of interest (shops, restaurants, and the like), not the POIs managed by this plugin.
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="settings-footer">
+                    <?php submit_button('Save Theme', 'primary large', 'submit', false); ?>
+                </div>
+            </form>
         </div>
     <?php
     }

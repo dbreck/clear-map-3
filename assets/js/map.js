@@ -1,3 +1,43 @@
+/**
+ * Built-in basemap theme bundles. `light` is a light-touch readability pass over
+ * the default light-v11; `dark` is tuned for a near-black basemap. Static data —
+ * safe to share across every map instance on the page.
+ */
+const CM3_THEME_PRESETS = {
+  light: {
+    labelColor: "#3a3a3a",
+    haloColor: "#ffffff",
+    haloWidth: 1.2,
+    waterColor: "#d4e4f7",
+    landColor: "#f5f3ef",
+    roadColor: "#ffffff",
+  },
+  dark: {
+    labelColor: "#e0e0e0",
+    haloColor: "#0a0a0a",
+    haloWidth: 2,
+    waterColor: "#121644",
+    landColor: "#0a0a0a",
+    roadColor: "#323232",
+  },
+}
+
+/**
+ * Layers this plugin owns. Basemap theming must never touch them — they carry
+ * their own category colours and are themed at creation time instead.
+ */
+const CM3_PLUGIN_LAYER_IDS = new Set([
+  "cm3-satellite-layer",
+  "boundary-fills",
+  "boundary-lines",
+  "clusters",
+  "cluster-count",
+  "unclustered-point",
+  "poi-labels",
+  "subway-lines",
+  "subway-lines-labels",
+])
+
 class ClearMap3 {
   constructor(containerId, data) {
     this.containerId = containerId
@@ -19,6 +59,9 @@ class ClearMap3 {
     this._hoverCardTimer = null
     this._hoverCardPoiId = null
     this._hoverCardCoords = null
+
+    // Basemap theming: warn at most once if the style hides its base layers
+    this._themeWarned = false
 
     this.init()
   }
@@ -78,6 +121,9 @@ class ClearMap3 {
       this.map.addControl(new mapboxgl.FullscreenControl(), "top-right")
     }
 
+    // Fires on the initial style parse and again after any future setStyle()
+    this.map.on("style.load", () => this.applyMapTheme())
+
     this.map.on("load", () => {
       this.addSatelliteLayer() // first, so it sits below all custom layers/labels
       this.addBoundaryLayers() // before POI layers so pins render on top
@@ -123,6 +169,94 @@ class ClearMap3 {
       terrain: "https://tiles.stadiamaps.com/styles/stamen_terrain.json",
     }
     return stadia[custom.toLowerCase()] || custom
+  }
+
+  /**
+   * Resolve the configured basemap theme into a flat bundle of overrides.
+   * Presets bundle colours only; poiLabels rides along independently. Returns
+   * null when there's nothing to do at all. A key missing from the returned
+   * object means "leave that property alone".
+   */
+  resolveTheme() {
+    const theme = this.data.theme
+    if (!theme) return null
+
+    let resolved = {}
+    if (theme.preset === "light" || theme.preset === "dark") {
+      resolved = Object.assign({}, CM3_THEME_PRESETS[theme.preset])
+    } else if (theme.preset === "custom") {
+      ;["labelColor", "haloColor", "haloWidth", "waterColor", "landColor", "roadColor"].forEach((key) => {
+        const value = theme[key]
+        if (value !== undefined && value !== null && value !== "") resolved[key] = value
+      })
+    }
+
+    // POI label visibility is an independent setting, honoured with any preset
+    // (including "none") — the admin exposes it outside the custom overrides.
+    if (theme.poiLabels === "hide") resolved.poiLabels = "hide"
+
+    return Object.keys(resolved).length ? resolved : null
+  }
+
+  /** True for layers this plugin adds itself, which basemap theming must skip. */
+  isPluginLayer(layerId) {
+    return layerId.indexOf("cm3-") === 0 || CM3_PLUGIN_LAYER_IDS.has(layerId)
+  }
+
+  /**
+   * Re-paint the base style's own layers to match the configured theme. Only
+   * touches layers the base style already declares — Mapbox Standard-based
+   * styles keep theirs inside an import, where they're invisible to
+   * getStyle().layers and can throw on access; that case degrades to a no-op.
+   */
+  applyMapTheme() {
+    const theme = this.resolveTheme()
+    if (!theme) return
+
+    const labelColor = theme.labelColor
+    const haloColor = theme.haloColor
+    const haloWidth = parseFloat(theme.haloWidth)
+    const hideBasePoiLabels = theme.poiLabels === "hide"
+
+    try {
+      const layers = this.map.getStyle().layers || []
+
+      layers.forEach((layer) => {
+        if (this.isPluginLayer(layer.id)) return
+
+        const sourceLayer = layer["source-layer"]
+
+        if (layer.type === "symbol") {
+          if (layer.layout && layer.layout["text-field"]) {
+            if (labelColor) this.map.setPaintProperty(layer.id, "text-color", labelColor)
+            if (haloColor) this.map.setPaintProperty(layer.id, "text-halo-color", haloColor)
+            if (!isNaN(haloWidth)) this.map.setPaintProperty(layer.id, "text-halo-width", haloWidth)
+          }
+          if (hideBasePoiLabels && sourceLayer === "poi_label") {
+            this.map.setLayoutProperty(layer.id, "visibility", "none")
+          }
+          return
+        }
+
+        if (layer.type === "background" && theme.landColor) {
+          this.map.setPaintProperty(layer.id, "background-color", theme.landColor)
+          return
+        }
+
+        if (layer.type === "fill" && sourceLayer === "water" && theme.waterColor) {
+          this.map.setPaintProperty(layer.id, "fill-color", theme.waterColor)
+          return
+        }
+
+        if (layer.type === "line" && sourceLayer === "road" && theme.roadColor) {
+          this.map.setPaintProperty(layer.id, "line-color", theme.roadColor)
+        }
+      })
+    } catch (e) {
+      if (this._themeWarned) return
+      this._themeWarned = true
+      console.warn("Clear Map: base-style theming skipped — this style doesn't expose its base layers (likely a Mapbox Standard-based style).", e)
+    }
   }
 
   addSatelliteLayer() {
@@ -265,6 +399,12 @@ class ClearMap3 {
   }
 
   addClusteringLayers() {
+    // These layers are created after the style.load theming pass, so they pick
+    // up the theme's label treatment here instead. Colours/opacity of the pins
+    // themselves stay category-driven.
+    const theme = this.resolveTheme() || {}
+    const themeHaloWidth = parseFloat(theme.haloWidth)
+
     // Cluster circles
     this.map.addLayer({
       id: "clusters",
@@ -291,7 +431,7 @@ class ClearMap3 {
         "text-size": 12,
       },
       paint: {
-        "text-color": "#fff",
+        "text-color": theme.labelColor || "#fff",
       },
     })
 
@@ -323,9 +463,9 @@ class ClearMap3 {
         "text-anchor": "top",
       },
       paint: {
-        "text-color": "#333",
-        "text-halo-color": "#fff",
-        "text-halo-width": 1,
+        "text-color": theme.labelColor || "#333",
+        "text-halo-color": theme.haloColor || "#fff",
+        "text-halo-width": isNaN(themeHaloWidth) ? 1 : themeHaloWidth,
       },
     })
 

@@ -90,6 +90,26 @@ stack, added *before* `NavigationControl` so it sits at the top of the column.
   or the frosted background silently wins and white label text lands on transparent glass.
 - The `frosted_glass` = `buttons` setting styles **both** category chips *and* POI rows — POI rows are buttons too.
 
+**Map theme engine (`applyMapTheme()` / `resolveTheme()` in `map.js`)** — global "Map Theme" settings
+(`clear_map3_theme_*` options, dedicated **Map Theme** admin page using its own `clear_map3_theme` settings
+group — they must never be re-registered into `clear_map3_settings`, or saving the Settings page would null
+them out via options.php) re-paint the *base style's* layers at runtime:
+
+- `resolveTheme()` merges the preset (`none`/`light`/`dark` bundles in `CM3_THEME_PRESETS`, or the `custom`
+  fields) into a flat overrides object; a missing key means "don't touch that property". **Presets bundle colours
+  only** — `poiLabels` (hide the basemap's own POI labels) is independent and honoured with *any* preset,
+  including `none`. Preset `none` with POI labels `show` must remain a byte-for-byte no-op.
+- `applyMapTheme()` runs on **`style.load`** (fires before `load`, and again after any future `setStyle()`). It
+  iterates `getStyle().layers` matching by `type`/`source-layer` — never hardcoded basemap layer ids — and skips
+  plugin-owned layers (`CM3_PLUGIN_LAYER_IDS` + any `cm3-` prefix). Mapbox-Standard-based styles hide their layers
+  from `getStyle()`; the try/catch degrades that to a single console.warn, no error.
+- Plugin layers `poi-labels` / `cluster-count` are created later (in `addClusteringLayers()`, on `load`), so they
+  take the theme's label/halo values **at creation time** with the original hardcoded values as fallbacks. Any new
+  plugin layer with text should follow that pattern and be added to `CM3_PLUGIN_LAYER_IDS`.
+- The renderer passes the settings as `$map_data['theme']` (camelCase keys); the theme sanitizers in
+  `class-admin.php` are deliberately real (whitelists, `sanitize_hex_color`, clamped float) — don't copy the older
+  bare `register_setting()` calls for new settings.
+
 ---
 
 ## Import from Clear Map (`includes/class-importer.php`)

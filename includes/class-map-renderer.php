@@ -272,6 +272,17 @@ class Clear_Map3_Renderer {
 			'mapHeight'           => $height,
 			// Frosted glass (responsive).
 			'frostedGlass'        => $frosted_glass,
+			// Map theme (global settings only — no shortcode/WPBakery override).
+			'theme'               => array(
+				'preset'     => get_option( 'clear_map3_theme_preset', 'none' ),
+				'labelColor' => get_option( 'clear_map3_theme_label_color', '' ),
+				'haloColor'  => get_option( 'clear_map3_theme_halo_color', '' ),
+				'haloWidth'  => get_option( 'clear_map3_theme_halo_width', '' ),
+				'waterColor' => get_option( 'clear_map3_theme_water_color', '' ),
+				'landColor'  => get_option( 'clear_map3_theme_land_color', '' ),
+				'roadColor'  => get_option( 'clear_map3_theme_road_color', '' ),
+				'poiLabels'  => get_option( 'clear_map3_theme_poi_labels', 'show' ),
+			),
 		);
 
 		// Enqueue assets.

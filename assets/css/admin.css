@@ -968,7 +968,8 @@ input[type="file"] {
 }
 
 .settings-field input.widefat,
-.settings-field textarea.widefat {
+.settings-field textarea.widefat,
+.settings-field select.widefat {
     width: 100%;
     padding: 8px 12px;
     border: 1px solid #8c8f94;
@@ -977,8 +978,14 @@ input[type="file"] {
     transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
+.settings-field select.widefat {
+    height: auto;
+    background-color: #fff;
+}
+
 .settings-field input.widefat:focus,
-.settings-field textarea.widefat:focus {
+.settings-field textarea.widefat:focus,
+.settings-field select.widefat:focus {
     border-color: #2271b1;
     box-shadow: 0 0 0 1px #2271b1;
     outline: none;
