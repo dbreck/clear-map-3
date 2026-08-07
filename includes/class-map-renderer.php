@@ -92,6 +92,30 @@ class Clear_Map3_Renderer {
 	 *
 	 * @return array GeoJSON FeatureCollection.
 	 */
+	/**
+	 * Rewrite same-site media URLs to the scheme the page is being served
+	 * over. Media URLs are stored with the scheme active at upload time, so a
+	 * site browsed over https can hold http URLs (and vice versa) — the
+	 * mismatch triggers mixed-content warnings, and makes the canvas-based
+	 * marker-icon loader treat them as cross-origin (blocked, no CORS
+	 * headers). External URLs are left untouched.
+	 */
+	private function normalize_media_scheme( $data ) {
+		if ( ! is_array( $data ) ) {
+			return $data;
+		}
+		$home_host = wp_parse_url( home_url(), PHP_URL_HOST );
+		array_walk_recursive(
+			$data,
+			function ( &$value ) use ( $home_host ) {
+				if ( is_string( $value ) && preg_match( '#^https?://#i', $value ) && wp_parse_url( $value, PHP_URL_HOST ) === $home_host ) {
+					$value = set_url_scheme( $value );
+				}
+			}
+		);
+		return $data;
+	}
+
 	private function get_shapes_geojson() {
 		$shapes   = get_option( 'clear_map3_shapes', array() );
 		$features = array();
@@ -141,28 +165,16 @@ class Clear_Map3_Renderer {
 		$js_var_name = str_replace( '-', '_', $map_id ); // Sanitize for JavaScript.
 
 		// Get all data.
-		$categories       = get_option( 'clear_map3_categories', array() );
-		$pois             = get_option( 'clear_map3_pois', array() );
-		$building_address = get_option( 'clear_map3_building_address', '' );
-
-		// Get stored building coordinates (geocoded separately via admin).
-		$building_lat = get_option( 'clear_map3_building_lat', null );
-		$building_lng = get_option( 'clear_map3_building_lng', null );
-
-		$building_coords = null;
-		if ( $building_lat && $building_lng ) {
-			$building_coords = array(
-				'lat' => floatval( $building_lat ),
-				'lng' => floatval( $building_lng ),
-			);
-		}
+		$categories = $this->normalize_media_scheme( get_option( 'clear_map3_categories', array() ) );
+		$pois       = $this->normalize_media_scheme( get_option( 'clear_map3_pois', array() ) );
 
 		// Get settings with shortcode overrides.
 		$height_raw          = $this->get_setting( $atts, 'height', '', '60vh' );
 		$height              = $this->parse_responsive_value( $height_raw, '60vh' );
 
 		// Handle "Center On" POI option.
-		$center_on = $this->get_setting( $atts, 'center_on', '', '' );
+		$center_on   = $this->get_setting( $atts, 'center_on', '', '' );
+		$home_poi_id = null;
 		if ( ! empty( $center_on ) && strpos( $center_on, '|' ) !== false ) {
 			// Format: category_key|index.
 			$center_parts = explode( '|', $center_on );
@@ -174,6 +186,7 @@ class Clear_Map3_Renderer {
 					$center_poi = $pois[ $cat_key ][ $poi_index ];
 					$center_lat = ! empty( $center_poi['lat'] ) ? $center_poi['lat'] : 40.7451;
 					$center_lng = ! empty( $center_poi['lng'] ) ? $center_poi['lng'] : -74.0011;
+					$home_poi_id = $cat_key . '-' . $poi_index;
 				} else {
 					// POI not found, fall back to manual coordinates.
 					$center_lat = $this->get_setting( $atts, 'center_lat', '', 40.7451 );
@@ -201,11 +214,14 @@ class Clear_Map3_Renderer {
 		$pitch_angle         = $this->get_setting( $atts, 'pitch_angle', '', 50 );
 		$satellite_default   = $this->get_setting( $atts, 'satellite_default', '', 'no' );
 		$show_map_options    = $this->get_setting( $atts, 'show_map_options', '', 'yes' );
+		$map_options_open_default = $this->get_setting( $atts, 'map_options_open_default', '', 'yes' );
+		$poi_marker_raw      = $this->get_setting( $atts, 'poi_marker', '', 'circle' );
 
 		// Filter panel appearance settings (responsive values from WPBakery).
 		$filters_bg_color  = $this->get_setting( $atts, 'filters_bg_color', '', '#FBF8F1' );
 		$show_filters_raw  = $this->get_setting( $atts, 'show_filters', '', 1 );
 		$frosted_glass_raw = $this->get_setting( $atts, 'frosted_glass', '', 'none' );
+		$filter_columns_raw = $this->get_setting( $atts, 'filter_columns', '', 2 );
 
 		// Parse responsive values.
 		$show_filters  = $this->parse_responsive_value( $show_filters_raw, '1' );
@@ -214,8 +230,42 @@ class Clear_Map3_Renderer {
 		// Mobile settings (WPBakery only, no global fallback).
 		$mobile_filters = $this->get_setting( $atts, 'mobile_filters', '', 'drawer' );
 
+		// Filter panel position (WPBakery only, no global fallback).
+		$filter_panel_position_raw = $this->get_setting( $atts, 'filter_panel_position', '', 'overlay' );
+
+		// Filter panel title / sizing (WPBakery only).
+		$filter_title         = $this->get_setting( $atts, 'filter_title', '', '' );
+		$filter_title_tag_raw = $this->get_setting( $atts, 'filter_title_tag', '', 'h2' );
+		$filter_panel_width_raw  = $this->get_setting( $atts, 'filter_panel_width', '', '' );
+		$filter_button_width_raw = $this->get_setting( $atts, 'filter_button_width', '', 'fit' );
+
+		$allowed_title_tags = array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'div' );
+		$filter_title_tag   = in_array( $filter_title_tag_raw, $allowed_title_tags, true ) ? $filter_title_tag_raw : 'h2';
+		if ( '' === trim( $filter_title ) ) {
+			$filter_title = __( 'The Area', 'clear-map-3' );
+		}
+		// Any single CSS length (px/%/vw/vh/em/rem); anything else is discarded.
+		$filter_panel_width  = preg_match( '/^\d+(\.\d+)?(px|%|vw|vh|em|rem)$/', trim( $filter_panel_width_raw ) ) ? trim( $filter_panel_width_raw ) : '';
+		$filter_button_width = 'full' === $filter_button_width_raw ? 'full' : 'fit';
+
 		// POI panel settings (WPBakery only, no global fallback).
-		$poi_panel_mode = $this->get_setting( $atts, 'poi_panel_mode', '', 'overlay' );
+		$poi_panel_mode        = $this->get_setting( $atts, 'poi_panel_mode', '', 'overlay' );
+		$poi_zoom_raw          = $this->get_setting( $atts, 'poi_zoom', '', 15 );
+		$show_home_button_raw  = $this->get_setting( $atts, 'show_home_button', '', 'no' );
+		$home_button_position_raw = $this->get_setting( $atts, 'home_button_position', '', 'top-right' );
+
+		// Coerce/whitelist the new Map Home + marker + panel settings.
+		$poi_zoom       = max( 0, min( 20, intval( $poi_zoom_raw ) ) );
+		$filter_columns = max( 1, min( 4, intval( $filter_columns_raw ) ) );
+		$filter_columns_mobile = min( $filter_columns, 2 );
+		$allowed_markers = array( 'circle', 'pin', 'building', 'house', 'star', 'flag' );
+		$poi_marker     = in_array( $poi_marker_raw, $allowed_markers, true ) ? $poi_marker_raw : 'circle';
+		$show_home_button = 'yes' === $show_home_button_raw;
+		$allowed_positions = array( 'top-right', 'top-left', 'bottom-right', 'bottom-left' );
+		$home_button_position = in_array( $home_button_position_raw, $allowed_positions, true ) ? $home_button_position_raw : 'top-right';
+		$allowed_filter_positions = array( 'overlay', 'above' );
+		$filter_panel_position = in_array( $filter_panel_position_raw, $allowed_filter_positions, true ) ? $filter_panel_position_raw : 'overlay';
+		$is_above = 'above' === $filter_panel_position;
 
 		// Convert string values to proper types for boolean comparisons (desktop values for backward compat).
 		$show_subway_lines    = 1 === (int) $show_subway_lines;
@@ -224,6 +274,7 @@ class Clear_Map3_Renderer {
 		$pitch_angle          = max( 0, min( 85, floatval( $pitch_angle ) ) );
 		$satellite_default    = 'yes' === $satellite_default;
 		$show_map_options     = 'yes' === $show_map_options;
+		$map_options_open_default = 'yes' === $map_options_open_default;
 		$show_filters_desktop = 1 === (int) $show_filters['desktop'];
 		// Render filter panel if ANY breakpoint shows it (JS will handle show/hide dynamically).
 		$show_filters_any_breakpoint = $show_filters_desktop
@@ -237,17 +288,9 @@ class Clear_Map3_Renderer {
 			'stadiaKey'           => get_option( 'clear_map3_stadia_key', '' ),
 			'centerLat'           => floatval( $center_lat ),
 			'centerLng'           => floatval( $center_lng ),
-			'zoom'                => intval( $zoom ),
+			'zoom'                => ( 'fit' === $zoom ) ? 'fit' : intval( $zoom ),
 			'openPoi'             => $open_poi,
-			'buildingCoords'      => $building_coords,
-			'buildingAddress'     => get_option( 'clear_map3_building_address', $building_address ),
-			'buildingIconWidth'   => get_option( 'clear_map3_building_icon_width', '40px' ),
-			'buildingIconSVG'     => get_option( 'clear_map3_building_icon_svg', '' ),
-			'buildingIconPNG'     => get_option( 'clear_map3_building_icon_png', '' ),
-			'buildingPhone'       => get_option( 'clear_map3_building_phone', '' ),
-			'buildingEmail'       => get_option( 'clear_map3_building_email', '' ),
-			'buildingDescription' => get_option( 'clear_map3_building_description', '' ),
-			'buildingShowTooltip' => '0' !== get_option( 'clear_map3_building_show_tooltip', '1' ),
+			'homePoiId'           => $home_poi_id,
 			'categories'          => $categories,
 			'pois'                => $pois,
 			'clusterDistance'     => intval( $cluster_distance ),
@@ -262,12 +305,20 @@ class Clear_Map3_Renderer {
 			'pitchAngle'          => $pitch_angle,
 			'satelliteDefault'    => $satellite_default,
 			'showMapOptions'      => $show_map_options,
+			'mapOptionsOpenDefault' => $map_options_open_default,
+			'poiMarker'           => $poi_marker,
 			// Filter panel settings for JS (responsive).
 			'showFilters'         => $show_filters,
+			'filterColumns'       => $filter_columns,
+			'filterPosition'      => $filter_panel_position,
 			// Mobile settings for JS.
 			'mobileFilters'       => $mobile_filters,
 			// POI detail panel settings for JS.
 			'poiPanelMode'        => $poi_panel_mode,
+			'poiZoom'             => $poi_zoom,
+			// Home button settings for JS.
+			'showHomeButton'      => $show_home_button,
+			'homeButtonPosition'  => $home_button_position,
 			// Map height (responsive).
 			'mapHeight'           => $height,
 			// Frosted glass (responsive).
@@ -306,6 +357,12 @@ class Clear_Map3_Renderer {
 		// Build wrapper classes.
 		$wrapper_classes = array( 'clear-map-3-container' );
 
+		// Above-map bar mode: turns the container into a flex column so the
+		// filter panel sits in normal flow above the map stage.
+		if ( $is_above ) {
+			$wrapper_classes[] = 'cm3-pos-above';
+		}
+
 		// Add WPBakery custom class.
 		if ( ! empty( $atts['el_class'] ) ) {
 			$wrapper_classes[] = sanitize_html_class( $atts['el_class'] );
@@ -335,6 +392,13 @@ class Clear_Map3_Renderer {
 		if ( 'buttons' === $frosted_desktop || 'both' === $frosted_desktop ) {
 			$filter_classes[] = 'cm3-chips-frosted';
 		}
+		if ( $is_above ) {
+			// Above mode always starts collapsed (no FOUC) and ignores Panel Width
+			// (the bar is always full width).
+			$filter_classes[] = 'collapsed';
+		} elseif ( $filter_panel_width ) {
+			$filter_classes[] = 'cm3-panel-custom-width';
+		}
 
 		$filter_class = implode( ' ', $filter_classes );
 
@@ -346,101 +410,148 @@ class Clear_Map3_Renderer {
 			$filter_inline_style .= 'background-color: ' . esc_attr( $filters_bg_color ) . ';';
 		}
 
+		// Custom panel width (desktop/tablet only; the mobile bottom sheet ignores it;
+		// the above-map bar ignores it too, since it's always full width).
+		if ( $filter_panel_width && ! $is_above ) {
+			$filter_inline_style .= '--cm3-panel-width: ' . esc_attr( $filter_panel_width ) . ';';
+		}
+
 		// Container gets a data attribute (not a class) for the POI panel mode so CSS/JS
 		// can branch on it without needing another class-name toggle in JS.
 		$container_data_attrs  = ' data-panel-mode="' . esc_attr( $poi_panel_mode ) . '"';
 		$container_data_attrs .= ' data-mobile-filters="' . esc_attr( $mobile_filters ) . '"';
+		$container_data_attrs .= ' data-filter-position="' . esc_attr( $filter_panel_position ) . '"';
+
+		// Capture the filter panel markup separately so it can be positioned either
+		// inside .cm3-map-region (overlay mode) or as the container's first child
+		// (above mode) without duplicating the template. All locals above stay in scope.
+		$panel_html = '';
+		if ( $show_filters_any_breakpoint ) {
+			ob_start();
+			?>
+			<div class="<?php echo esc_attr( $filter_class ); ?>" id="<?php echo esc_attr( $map_id ); ?>-filters" style="<?php echo esc_attr( $filter_inline_style ); ?>">
+				<div class="cm3-filter-header">
+					<<?php echo $filter_title_tag; // phpcs:ignore WordPress.Security.EscapeOutput -- whitelisted above. ?> class="cm3-filter-title"><?php echo esc_html( $filter_title ); ?></<?php echo $filter_title_tag; // phpcs:ignore WordPress.Security.EscapeOutput ?>>
+					<button class="cm3-filter-toggle" type="button" aria-expanded="<?php echo $is_above ? 'false' : 'true'; ?>">
+						<span class="screen-reader-text"><?php esc_html_e( 'Toggle Filters', 'clear-map-3' ); ?></span>
+						<svg width="20" height="20" viewBox="0 0 20 20">
+							<path d="M15 7L10 12L5 7" stroke="currentColor" stroke-width="2" fill="none" />
+						</svg>
+					</button>
+				</div>
+
+				<div class="cm3-filter-body">
+					<div class="cm3-drag-handle"></div>
+
+					<?php if ( $show_subway_lines ) : ?>
+						<div class="subway-toggle-section">
+							<div class="subway-toggle-header">
+								<label class="subway-toggle-label">
+									<input type="checkbox" class="subway-toggle-checkbox" checked />
+									<span class="subway-toggle-switch"></span>
+									<span class="subway-toggle-text"><?php esc_html_e( 'Show Subway Lines', 'clear-map-3' ); ?></span>
+								</label>
+							</div>
+						</div>
+					<?php endif; ?>
+
+					<?php
+					// Determine which categories still have at least one non-home POI, so
+					// a category whose only POI is the Home POI gets its chip hidden too.
+					$category_has_visible_pois = array();
+					foreach ( $categories as $cat_key => $category ) {
+						$has_visible = false;
+						if ( isset( $pois[ $cat_key ] ) ) {
+							foreach ( $pois[ $cat_key ] as $index => $poi ) {
+								if ( $cat_key . '-' . $index !== $home_poi_id ) {
+									$has_visible = true;
+									break;
+								}
+							}
+						}
+						$category_has_visible_pois[ $cat_key ] = $has_visible;
+					}
+					?>
+
+					<div class="cm3-chip-grid<?php echo 'full' === $filter_button_width ? ' cm3-chips-full' : ''; ?>" style="--cm3-chip-cols: <?php echo esc_attr( $filter_columns ); ?>; --cm3-chip-cols-mobile: <?php echo esc_attr( $filter_columns_mobile ); ?>">
+						<?php foreach ( $categories as $cat_key => $category ) : ?>
+							<?php if ( ! $category_has_visible_pois[ $cat_key ] ) : ?>
+								<?php continue; ?>
+							<?php endif; ?>
+							<button class="cm3-chip" type="button" data-category="<?php echo esc_attr( $cat_key ); ?>" title="<?php echo esc_attr( $category['name'] ); ?>" style="--chip-color: <?php echo esc_attr( $category['color'] ); ?>;">
+								<?php if ( ! empty( $category['icon'] ) ) : ?>
+									<img class="cm3-chip-icon" src="<?php echo esc_url( $category['icon'] ); ?>" alt="" loading="lazy" />
+								<?php else : ?>
+									<span class="cm3-chip-dot"></span>
+								<?php endif; ?>
+								<span class="cm3-chip-label"><?php echo esc_html( $category['name'] ); ?></span>
+							</button>
+						<?php endforeach; ?>
+					</div>
+
+					<?php foreach ( $categories as $cat_key => $category ) : ?>
+						<div class="cm3-poi-list" data-category="<?php echo esc_attr( $cat_key ); ?>">
+							<?php
+							if ( isset( $pois[ $cat_key ] ) ) :
+								// Sort POIs alphabetically while preserving original index.
+								$sorted_pois = array();
+								foreach ( $pois[ $cat_key ] as $index => $poi ) {
+									$sorted_pois[] = array(
+										'index' => $index,
+										'poi'   => $poi,
+									);
+								}
+								usort(
+									$sorted_pois,
+									function ( $a, $b ) {
+										return strcasecmp( $a['poi']['name'], $b['poi']['name'] );
+									}
+								);
+								foreach ( $sorted_pois as $item ) :
+									$index = $item['index'];
+									$poi   = $item['poi'];
+									// The Home POI is always visible on the map; exclude it from the filter list.
+									if ( $cat_key . '-' . $index === $home_poi_id ) {
+										continue;
+									}
+									$thumb    = ! empty( $poi['photo'] ) ? $poi['photo'] : ( ! empty( $poi['logo'] ) ? $poi['logo'] : '' );
+									$thumb_class = 'cm3-poi-thumb' . ( $thumb ? '' : ' cm3-poi-thumb--empty' );
+									?>
+									<button class="cm3-poi-row" type="button" data-poi="<?php echo esc_attr( $cat_key . '-' . $index ); ?>">
+										<span class="<?php echo esc_attr( $thumb_class ); ?>" style="--thumb-color: <?php echo esc_attr( $category['color'] ); ?>;">
+											<?php if ( $thumb ) : ?>
+												<img src="<?php echo esc_url( $thumb ); ?>" alt="" loading="lazy" />
+											<?php endif; ?>
+										</span>
+										<span class="cm3-poi-text">
+											<span class="cm3-poi-name"><?php echo esc_html( $poi['name'] ); ?></span>
+											<?php if ( ! empty( $poi['address'] ) ) : ?>
+												<span class="cm3-poi-address"><?php echo esc_html( $poi['address'] ); ?></span>
+											<?php endif; ?>
+										</span>
+									</button>
+								<?php endforeach; ?>
+							<?php endif; ?>
+						</div>
+					<?php endforeach; ?>
+				</div>
+			</div>
+			<?php
+			$panel_html = ob_get_clean();
+		}
 
 		ob_start();
 		?>
 		<div<?php echo $wrapper_id; ?> class="<?php echo esc_attr( $wrapper_class ); ?>" data-map-id="<?php echo esc_attr( $map_id ); ?>" data-js-var="<?php echo esc_attr( $js_var_name ); ?>"<?php echo $container_data_attrs; ?>>
+			<?php if ( $is_above ) : ?>
+				<?php echo $panel_html; // phpcs:ignore WordPress.Security.EscapeOutput -- pre-escaped in the nested buffer above. ?>
+			<?php endif; ?>
 			<div class="cm3-stage">
 				<div class="cm3-map-region">
 					<div id="<?php echo esc_attr( $map_id ); ?>" class="clear-map-3"></div>
 
-					<?php if ( $show_filters_any_breakpoint ) : ?>
-					<div class="<?php echo esc_attr( $filter_class ); ?>" id="<?php echo esc_attr( $map_id ); ?>-filters" style="<?php echo esc_attr( $filter_inline_style ); ?>">
-						<div class="cm3-filter-header">
-							<h2 class="cm3-filter-title"><?php esc_html_e( 'The Area', 'clear-map-3' ); ?></h2>
-							<button class="cm3-filter-toggle" type="button" aria-expanded="true">
-								<span class="screen-reader-text"><?php esc_html_e( 'Toggle Filters', 'clear-map-3' ); ?></span>
-								<svg width="20" height="20" viewBox="0 0 20 20">
-									<path d="M15 7L10 12L5 7" stroke="currentColor" stroke-width="2" fill="none" />
-								</svg>
-							</button>
-						</div>
-
-						<div class="cm3-filter-body">
-							<div class="cm3-drag-handle"></div>
-
-							<?php if ( $show_subway_lines ) : ?>
-								<div class="subway-toggle-section">
-									<div class="subway-toggle-header">
-										<label class="subway-toggle-label">
-											<input type="checkbox" class="subway-toggle-checkbox" checked />
-											<span class="subway-toggle-switch"></span>
-											<span class="subway-toggle-text"><?php esc_html_e( 'Show Subway Lines', 'clear-map-3' ); ?></span>
-										</label>
-									</div>
-								</div>
-							<?php endif; ?>
-
-							<div class="cm3-chip-grid">
-								<?php foreach ( $categories as $cat_key => $category ) : ?>
-									<button class="cm3-chip" type="button" data-category="<?php echo esc_attr( $cat_key ); ?>" title="<?php echo esc_attr( $category['name'] ); ?>" style="--chip-color: <?php echo esc_attr( $category['color'] ); ?>;">
-										<?php if ( ! empty( $category['icon'] ) ) : ?>
-											<img class="cm3-chip-icon" src="<?php echo esc_url( $category['icon'] ); ?>" alt="" loading="lazy" />
-										<?php else : ?>
-											<span class="cm3-chip-dot"></span>
-										<?php endif; ?>
-										<span class="cm3-chip-label"><?php echo esc_html( $category['name'] ); ?></span>
-									</button>
-								<?php endforeach; ?>
-							</div>
-
-							<?php foreach ( $categories as $cat_key => $category ) : ?>
-								<div class="cm3-poi-list" data-category="<?php echo esc_attr( $cat_key ); ?>">
-									<?php
-									if ( isset( $pois[ $cat_key ] ) ) :
-										// Sort POIs alphabetically while preserving original index.
-										$sorted_pois = array();
-										foreach ( $pois[ $cat_key ] as $index => $poi ) {
-											$sorted_pois[] = array(
-												'index' => $index,
-												'poi'   => $poi,
-											);
-										}
-										usort(
-											$sorted_pois,
-											function ( $a, $b ) {
-												return strcasecmp( $a['poi']['name'], $b['poi']['name'] );
-											}
-										);
-										foreach ( $sorted_pois as $item ) :
-											$index    = $item['index'];
-											$poi      = $item['poi'];
-											$thumb    = ! empty( $poi['photo'] ) ? $poi['photo'] : ( ! empty( $poi['logo'] ) ? $poi['logo'] : '' );
-											$thumb_class = 'cm3-poi-thumb' . ( $thumb ? '' : ' cm3-poi-thumb--empty' );
-											?>
-											<button class="cm3-poi-row" type="button" data-poi="<?php echo esc_attr( $cat_key . '-' . $index ); ?>">
-												<span class="<?php echo esc_attr( $thumb_class ); ?>" style="--thumb-color: <?php echo esc_attr( $category['color'] ); ?>;">
-													<?php if ( $thumb ) : ?>
-														<img src="<?php echo esc_url( $thumb ); ?>" alt="" loading="lazy" />
-													<?php endif; ?>
-												</span>
-												<span class="cm3-poi-text">
-													<span class="cm3-poi-name"><?php echo esc_html( $poi['name'] ); ?></span>
-													<?php if ( ! empty( $poi['address'] ) ) : ?>
-														<span class="cm3-poi-address"><?php echo esc_html( $poi['address'] ); ?></span>
-													<?php endif; ?>
-												</span>
-											</button>
-										<?php endforeach; ?>
-									<?php endif; ?>
-								</div>
-							<?php endforeach; ?>
-						</div>
-					</div>
+					<?php if ( ! $is_above ) : ?>
+						<?php echo $panel_html; // phpcs:ignore WordPress.Security.EscapeOutput -- pre-escaped in the nested buffer above. ?>
 					<?php endif; ?>
 				</div>
 

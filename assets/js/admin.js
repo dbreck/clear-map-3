@@ -66,40 +66,6 @@ jQuery(document).ready(function ($) {
     }
   })
 
-  // Geocode building address
-  $("#geocode-building-address").on("click", function () {
-    const button = $(this)
-    const originalText = button.html()
-    const address = $("#clear_map3_building_address").val()
-
-    if (!address) {
-      alert("Please enter a building address first.")
-      return
-    }
-
-    button.prop("disabled", true).html('<span class="dashicons dashicons-update spin"></span> Geocoding...')
-
-    $.post(
-      clearMap3Admin.ajaxurl,
-      {
-        action: "clear_map3_geocode_building",
-        nonce: button.data("nonce"),
-        address: address,
-      },
-      function (response) {
-        if (response.success) {
-          alert(`Building address geocoded successfully!\n\nLocation: ${response.data.lat}, ${response.data.lng}`)
-        } else {
-          alert("Error geocoding address: " + (response.data || "Unknown error"))
-        }
-        button.prop("disabled", false).html(originalText)
-      }
-    ).fail(function () {
-      alert("Error geocoding address. Please try again.")
-      button.prop("disabled", false).html(originalText)
-    })
-  })
-
   // Clear all POIs functionality
   $("#clear-all-pois-btn").on("click", function () {
     const confirmMessage = "Are you sure you want to clear ALL POIs and categories?\n\n" +
@@ -563,48 +529,6 @@ jQuery(document).ready(function ($) {
       })
   })
 
-  // SVG Media uploader for Building Icon
-  $("#clear_map3_building_icon_svg_upload").on("click", function (e) {
-    e.preventDefault()
-    var custom_uploader = wp
-      .media({
-        title: "Select SVG Icon",
-        button: { text: "Use this SVG" },
-        library: { type: "image" },
-        multiple: false,
-      })
-      .on("select", function () {
-        var attachment = custom_uploader.state().get("selection").first().toJSON()
-        if (attachment.url && attachment.url.endsWith(".svg")) {
-          $("#clear_map3_building_icon_svg").val(attachment.url)
-        } else {
-          alert("Please select an SVG file.")
-        }
-      })
-      .open()
-  })
-
-  // Building Icon PNG upload
-  $("#clear_map3_building_icon_png_upload").on("click", function (e) {
-    e.preventDefault()
-    const input = $("#clear_map3_building_icon_png")
-    const frame = wp.media({
-      title: "Select PNG Icon",
-      button: { text: "Use this PNG" },
-      library: { type: "image" },
-      multiple: false,
-    })
-    frame.on("select", function () {
-      const attachment = frame.state().get("selection").first().toJSON()
-      if (attachment.url && attachment.url.match(/\.png$/i)) {
-        input.val(attachment.url)
-      } else {
-        alert("Please select a PNG file.")
-      }
-    })
-    frame.open()
-  })
-
   // Form validation
   $("form").on("submit", function (e) {
     const form = $(this)
@@ -989,14 +913,24 @@ jQuery(document).ready(function ($) {
       $(".media-remove-btn[data-target='poi-logo']").show()
     }
 
+    if (poi.icon) {
+      $("#poi-icon").val(poi.icon)
+      $("#poi-icon-preview").html('<img src="' + poi.icon + '" alt="" />')
+      $(".media-remove-btn[data-target='poi-icon']").show()
+    }
+    $("#poi-icon-width").val(poi.icon_width || "")
+
     setGalleryUrls(Array.isArray(poi.gallery) ? poi.gallery : [])
   }
 
   function resetMediaPreviews() {
     $("#poi-photo").val("")
     $("#poi-logo").val("")
+    $("#poi-icon").val("")
+    $("#poi-icon-width").val("")
     $("#poi-photo-preview").html('<span class="dashicons dashicons-format-image no-media"></span>')
     $("#poi-logo-preview").html('<span class="dashicons dashicons-store no-media"></span>')
+    $("#poi-icon-preview").html('<span class="dashicons dashicons-location no-media"></span>')
     $(".media-remove-btn").hide()
     setGalleryUrls([])
   }
@@ -1125,6 +1059,8 @@ jQuery(document).ready(function ($) {
       website: $("#poi-website").val(),
       photo: $("#poi-photo").val(),
       logo: $("#poi-logo").val(),
+      icon: $("#poi-icon").val(),
+      icon_width: $("#poi-icon-width").val(),
       gallery: $("#poi-gallery").val(),
       lat: $("#poi-lat").val(),
       lng: $("#poi-lng").val(),
@@ -1227,6 +1163,7 @@ jQuery(document).ready(function ($) {
   const MEDIA_FIELD_META = {
     "poi-photo": { title: "Select POI Photo", icon: "dashicons-format-image" },
     "poi-logo": { title: "Select POI Logo", icon: "dashicons-store" },
+    "poi-icon": { title: "Select Map Icon", icon: "dashicons-location" },
     "category-icon": { title: "Select Category Icon", icon: "dashicons-tag" },
   }
 

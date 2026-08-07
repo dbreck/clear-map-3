@@ -14,6 +14,24 @@
     border-radius: 0;
 }
 
+/* Screen-reader-only text (standard WP clip pattern), scoped to plugin
+   markup — the frontend stylesheet doesn't otherwise define this class, so
+   without it the .cm3-filter-toggle / .cm3-detail-close / .cm3-detail-edge
+   sr-only spans render as real flex siblings and shove their icons off-center. */
+.clear-map-3-container .screen-reader-text,
+.cm3-detail-panel .screen-reader-text {
+    border: 0;
+    clip: rect(1px, 1px, 1px, 1px);
+    clip-path: inset(50%);
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    padding: 0;
+    position: absolute !important;
+    width: 1px;
+    word-wrap: normal !important;
+}
+
 /* ============================================
    Stage layout: map region + POI detail panel
    The filter panel floats absolutely over .cm3-map-region regardless of
@@ -132,9 +150,19 @@
    instead of forcing a horizontal scrollbar. */
 .cm3-chip-grid {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, max-content));
+    grid-template-columns: repeat(var(--cm3-chip-cols, 2), minmax(0, max-content));
     gap: 10px;
     margin-bottom: 6px;
+}
+
+/* Optional fixed panel width (--cm3-panel-width set inline by the renderer).
+   Desktop/tablet only — the ≤768px bottom sheet keeps its own sizing. */
+@media (min-width: 769px) {
+    .cm3-filter-panel.cm3-panel-custom-width {
+        width: var(--cm3-panel-width);
+        min-width: 0;
+        max-width: calc(100% - 32px);
+    }
 }
 
 .cm3-chip {
@@ -176,8 +204,30 @@
 .cm3-chip-icon {
     width: 18px;
     height: 18px;
+    min-width: 18px;
+    min-height: 18px;
     object-fit: contain;
     flex-shrink: 0;
+}
+
+/* Button Width = "Full width": chips stretch to fill their grid column, label
+   centered with the icon/dot immediately to its left. */
+.cm3-chip-grid.cm3-chips-full {
+    grid-template-columns: repeat(var(--cm3-chip-cols, 2), minmax(0, 1fr));
+}
+
+.cm3-chip-grid.cm3-chips-full .cm3-chip {
+    width: 100%;
+    /* Left-aligned, not centered: the color icon/dot reads as a legend swatch,
+       so every row's icon+label must start at the same x position. */
+    justify-content: flex-start;
+}
+
+/* The label normally grows (flex: 1) to fill the chip — in full-width mode it
+   must hug its text so the icon/dot + label pair centers as one unit. It still
+   shrinks and ellipsizes when the column is narrower than the text. */
+.cm3-chip-grid.cm3-chips-full .cm3-chip-label {
+    flex: 0 1 auto;
 }
 
 .cm3-chip-label {
@@ -303,6 +353,47 @@
     overflow: hidden;
     text-overflow: ellipsis;
 }
+
+/* ============================================
+   Filter Panel Position = "above" — a full-width header bar sits in normal
+   flow above the map; expanding drops the filter body down over the map.
+   All selectors here are ≥0,2,0 specificity, so they beat the ≤768/≤480
+   mobile repositioning and chevron-hide rules without touching those blocks.
+   ============================================ */
+.clear-map-3-container.cm3-pos-above { display: flex; flex-direction: column; }
+.cm3-pos-above .cm3-stage { flex: 1 1 auto; min-height: 0; height: auto; }
+
+.cm3-pos-above .cm3-filter-panel {
+    position: relative;
+    top: auto; left: auto; right: auto; bottom: auto;
+    width: auto; min-width: 0; max-width: none; max-height: none;
+    flex: 0 0 auto;
+    overflow: visible;               /* lets the absolute body escape */
+    border-radius: 14px 14px 0 0;
+    z-index: 900;                    /* must beat the later .cm3-stage sibling */
+}
+.cm3-pos-above .cm3-filter-panel.cm3-panel-custom-width { width: auto; min-width: 0; max-width: none; }
+
+.cm3-pos-above .cm3-filter-body {
+    position: absolute;
+    top: 100%; left: 0; right: 0;
+    z-index: 900;
+    max-height: min(65vh, 520px);
+    overflow-y: auto;
+    background: inherit;             /* picks up default #FBF8F1, custom bg, or frosted rgba */
+    border-radius: 0 0 14px 14px;
+    box-shadow: 0 10px 36px rgba(0, 0, 0, 0.15);
+    padding: 10px 18px 18px;
+}
+/* backdrop-filter doesn't inherit — re-apply for frosted */
+.cm3-pos-above .cm3-panel-frosted .cm3-filter-body {
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+
+.cm3-pos-above .cm3-filter-header { cursor: pointer; padding: 12px 18px; }
+.cm3-pos-above .cm3-drag-handle { display: none !important; }
+.cm3-pos-above .cm3-filter-toggle { display: inline-flex; }  /* re-shows chevron on mobile */
 
 /* ============================================
    Surroundings-aware panel — `cm3-on-dark` is added by JS when the basemap
@@ -470,6 +561,26 @@
     opacity: 1;
 }
 
+/* Mobile-only modal backdrop for the detail sheet (JS inserts it as the
+   panel's previous sibling and toggles .open at the mobile breakpoint).
+   Sibling placement is load-bearing: it shares the panel's stacking context,
+   so its lower z-index (1190 vs the sheet's 1200) always paints under the
+   sheet even when theme wrappers create their own stacking contexts. */
+.cm3-detail-backdrop {
+    display: none;
+    position: fixed;
+    inset: 0;
+    z-index: 1190;
+    background: rgba(0, 0, 0, 0.3);
+    touch-action: none;
+}
+
+/* Page scroll lock while the mobile detail sheet is open. */
+html.cm3-scroll-lock,
+html.cm3-scroll-lock body {
+    overflow: hidden;
+}
+
 /* Push mode: the panel is a real flex sibling of .cm3-map-region and
    animates its own width, shrinking the map region alongside it. */
 .clear-map-3-container[data-panel-mode="push"] .cm3-detail-panel {
@@ -495,6 +606,8 @@
     right: 12px;
     width: 30px;
     height: 30px;
+    padding: 0;
+    box-sizing: border-box;
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.92);
     border: none;
@@ -506,6 +619,16 @@
     cursor: pointer;
     z-index: 5;
     transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.cm3-detail-close svg {
+    /* Absolutely centered so no theme button styling (padding, line-height,
+       text-indent, stray whitespace nodes) can nudge the icon off-center. */
+    display: block;
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
 }
 
 .cm3-detail-close:hover {
@@ -544,6 +667,9 @@
     padding: 20px 22px 26px;
     overflow-y: auto;
     flex: 1 1 auto;
+    /* Reaching the end of the panel's own scroll must not chain into
+       scrolling the page/map behind it (mobile modal sheet). */
+    overscroll-behavior: contain;
 }
 
 .cm3-detail-name {
@@ -699,7 +825,10 @@
 }
 
 .cm3-carousel-expand {
-    top: 10px;
+    /* Bottom-right, NOT top-right: the panel's close button (.cm3-detail-close,
+       top 12/right 12) sits directly over the carousel's top-right corner and
+       the two buttons would stack. The count badge owns bottom-left. */
+    bottom: 10px;
     right: 10px;
     width: 30px;
     height: 30px;
@@ -787,20 +916,6 @@
     border-radius: 20px;
 }
 
-/* Building Marker */
-.building-marker {
-    cursor: pointer;
-    transition: transform 0.2s ease;
-}
-
-.building-marker:hover {
-    transform: scale(1.1);
-}
-
-.building-icon {
-    filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.2));
-}
-
 /* Map Tooltip */
 .clear-map-3-tooltip {
     position: absolute;
@@ -839,6 +954,15 @@
         min-height: 360px;
     }
 
+    /* Clips the bottom-sheet drawer to the map region so its collapsed peek
+       and expanded body can never paint over page content below the map.
+       `clip` avoids turning the region into a scroll container; `hidden` is
+       the fallback for browsers without it. */
+    .cm3-map-region {
+        overflow: hidden;
+        overflow: clip;
+    }
+
     /* Hover card is desktop/hover-capable only — belt-and-suspenders
        against a card left open across a resize into this breakpoint. */
     .cm3-hover-card {
@@ -856,7 +980,7 @@
         width: auto;
         min-width: 0; /* the desktop 340px floor would overflow a narrow phone's 10px/10px margins */
         max-width: none;
-        max-height: 70vh;
+        max-height: min(70vh, calc(100% - 20px)); /* keeps the open sheet inside a short mobile map region */
         border-radius: 16px;
     }
 
@@ -921,6 +1045,11 @@
         transform: translateY(0);
     }
 
+    /* Backdrop only ever shows at the mobile breakpoint (JS also guards). */
+    .cm3-detail-backdrop.open {
+        display: block;
+    }
+
     .cm3-detail-edge {
         display: none;
     }
@@ -938,6 +1067,18 @@
 }
 
 @media (max-width: 480px) {
+    /* Mobile columns = min(configured, 2): honors 1 column; caps 3/4 at 2.
+       --cm3-chip-cols-mobile is inlined by the renderer alongside
+       --cm3-chip-cols; the `, 2` fallback keeps cached old markup at the
+       previous forced-2 behavior. */
+    .cm3-chip-grid {
+        grid-template-columns: repeat(var(--cm3-chip-cols-mobile, 2), minmax(0, max-content));
+    }
+
+    .cm3-chip-grid.cm3-chips-full {
+        grid-template-columns: repeat(var(--cm3-chip-cols-mobile, 2), minmax(0, 1fr));
+    }
+
     .cm3-carousel {
         aspect-ratio: 4 / 3;
     }

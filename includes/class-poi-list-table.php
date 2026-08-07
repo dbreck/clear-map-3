@@ -194,7 +194,7 @@ class Clear_Map3_POI_List_Table extends WP_List_Table {
 		foreach ( $pois as $category_key => $category_pois ) {
 			$category_name  = isset( $this->categories[ $category_key ]['name'] )
 				? $this->categories[ $category_key ]['name']
-				: $category_key;
+				: ( '_uncategorized' === $category_key ? __( 'No category', 'clear-map-3' ) : $category_key );
 			$category_color = isset( $this->categories[ $category_key ]['color'] )
 				? $this->categories[ $category_key ]['color']
 				: '#999999';

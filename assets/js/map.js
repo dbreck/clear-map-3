@@ -23,6 +23,179 @@ const CM3_THEME_PRESETS = {
 }
 
 /**
+ * POI marker shapes. Each entry draws itself into a small logical-pixel box
+ * (scaled up for devicePixelRatio by the caller) and declares the icon-anchor
+ * that makes it sit correctly on its coordinate: "bottom" for shapes with a
+ * visual base/tip (pin, flag), "center" for everything else, including custom
+ * icons.
+ */
+const CM3_SHAPES = {
+  circle: {
+    box: [20, 20],
+    anchor: "center",
+    draw(ctx, w, h, color) {
+      const cx = w / 2
+      const cy = h / 2
+      ctx.beginPath()
+      ctx.arc(cx, cy, 9, 0, Math.PI * 2)
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = "#fff"
+      ctx.stroke()
+    },
+  },
+  pin: {
+    box: [26, 34],
+    anchor: "bottom",
+    draw(ctx, w, h, color) {
+      const cx = w / 2
+      const r = (w - 4) / 2
+      const cy = r + 2
+      ctx.beginPath()
+      ctx.arc(cx, cy, r, Math.PI, 0, false)
+      ctx.quadraticCurveTo(cx + r, cy + r * 1.3, cx, h - 2)
+      ctx.quadraticCurveTo(cx - r, cy + r * 1.3, cx - r, cy)
+      ctx.closePath()
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.lineWidth = 2
+      ctx.strokeStyle = "#fff"
+      ctx.stroke()
+      ctx.beginPath()
+      ctx.arc(cx, cy, r * 0.35, 0, Math.PI * 2)
+      ctx.fillStyle = "#fff"
+      ctx.fill()
+    },
+  },
+  building: {
+    box: [22, 26],
+    anchor: "center",
+    draw(ctx, w, h, color) {
+      const bw = w - 8
+      const bh = h - 6
+      const bx = (w - bw) / 2
+      const by = (h - bh) / 2
+
+      ctx.fillStyle = color
+      ctx.fillRect(bx, by, bw, bh)
+      ctx.lineWidth = 2
+      ctx.strokeStyle = "#fff"
+      ctx.strokeRect(bx, by, bw, bh)
+
+      ctx.fillStyle = "#fff"
+      const cols = 2
+      const rows = 3
+      const padX = 3
+      const padY = 3
+      const cellW = (bw - padX * (cols + 1)) / cols
+      const cellH = (bh - padY * (rows + 1)) / rows
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const x = bx + padX + c * (cellW + padX)
+          const y = by + padY + r * (cellH + padY)
+          ctx.fillRect(x, y, cellW, cellH)
+        }
+      }
+    },
+  },
+  house: {
+    box: [24, 24],
+    anchor: "center",
+    draw(ctx, w, h, color) {
+      const margin = 3
+      const baseY = h - margin
+      const roofTipY = margin
+      const leftX = margin + 2
+      const rightX = w - margin - 2
+      const midX = w / 2
+      const wallTopY = margin + (h - margin * 2) * 0.4
+
+      ctx.fillStyle = color
+      ctx.strokeStyle = "#fff"
+      ctx.lineWidth = 2
+      ctx.lineJoin = "round"
+
+      ctx.beginPath()
+      ctx.moveTo(leftX, baseY)
+      ctx.lineTo(leftX, wallTopY)
+      ctx.lineTo(midX, roofTipY)
+      ctx.lineTo(rightX, wallTopY)
+      ctx.lineTo(rightX, baseY)
+      ctx.closePath()
+      ctx.fill()
+      ctx.stroke()
+
+      ctx.fillStyle = "#fff"
+      const doorW = (rightX - leftX) * 0.28
+      const doorH = (baseY - wallTopY) * 0.65
+      ctx.fillRect(midX - doorW / 2, baseY - doorH, doorW, doorH)
+    },
+  },
+  star: {
+    box: [24, 24],
+    anchor: "center",
+    draw(ctx, w, h, color) {
+      const cx = w / 2
+      const cy = h / 2
+      const spikes = 5
+      const outerR = w / 2 - 2
+      const innerR = outerR * 0.45
+      let rot = (Math.PI / 2) * 3
+      const step = Math.PI / spikes
+
+      ctx.beginPath()
+      ctx.moveTo(cx, cy - outerR)
+      for (let i = 0; i < spikes; i++) {
+        let x = cx + Math.cos(rot) * outerR
+        let y = cy + Math.sin(rot) * outerR
+        ctx.lineTo(x, y)
+        rot += step
+        x = cx + Math.cos(rot) * innerR
+        y = cy + Math.sin(rot) * innerR
+        ctx.lineTo(x, y)
+        rot += step
+      }
+      ctx.closePath()
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.lineWidth = 1.5
+      ctx.strokeStyle = "#fff"
+      ctx.stroke()
+    },
+  },
+  flag: {
+    box: [24, 30],
+    anchor: "bottom",
+    draw(ctx, w, h, color) {
+      const poleX = 5
+      const poleTopY = 3
+      const poleBottomY = h - 2
+
+      ctx.strokeStyle = "#fff"
+      ctx.lineWidth = 2.5
+      ctx.lineCap = "round"
+      ctx.beginPath()
+      ctx.moveTo(poleX, poleTopY)
+      ctx.lineTo(poleX, poleBottomY)
+      ctx.stroke()
+
+      ctx.beginPath()
+      ctx.moveTo(poleX, poleTopY)
+      ctx.lineTo(w - 3, poleTopY + h * 0.22)
+      ctx.lineTo(poleX, poleTopY + h * 0.44)
+      ctx.closePath()
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.lineJoin = "round"
+      ctx.lineWidth = 1.5
+      ctx.strokeStyle = "#fff"
+      ctx.stroke()
+    },
+  },
+}
+
+/**
  * Layers this plugin owns. Basemap theming must never touch them — they carry
  * their own category colours and are themed at creation time instead.
  */
@@ -34,6 +207,8 @@ const CM3_PLUGIN_LAYER_IDS = new Set([
   "cluster-count",
   "unclustered-point",
   "poi-labels",
+  "cm3-home-poi",
+  "cm3-home-poi-label",
   "subway-lines",
   "subway-lines-labels",
 ])
@@ -43,10 +218,11 @@ class ClearMap3 {
     this.containerId = containerId
     this.data = data
     this.map = null
-    this.markers = {}
     this.clusterSource = null
     this.activeCategories = new Set(Object.keys(data.categories || {}))
     this.activePois = new Set()
+    this._customIconNames = new Map() // poiId -> registered addImage() name
+    this._failedIcons = new Set()
     this.filteredCategory = null // Track which category is currently filtered
 
     // Carousel / lightbox state for the POI detail panel
@@ -78,26 +254,55 @@ class ClearMap3 {
     this.setupFilters()
     this.setupDetailPanel()
     this.setupHoverCard()
-    this.addBuildingMarker()
     this.setupMobileDrawer()
   }
 
   createMap() {
-    // Use WPBakery center settings; building marker is placed independently
+    // Use WPBakery center settings; the Home POI marker (if configured) is
+    // rendered separately, as a plugin-owned layer (see addHomePoiLayer()).
     const centerLng = this.data.centerLng
     const centerLat = this.data.centerLat
+    const initialPitch = this.data.enable3d ? (parseFloat(this.data.pitchAngle) || 50) : 0
 
-    this.map = new mapboxgl.Map({
+    const mapOptions = {
       container: this.containerId,
       style: this.getMapStyle(),
       projection: "mercator", // keep flat map (GL JS v3 defaults to globe)
       center: [centerLng, centerLat],
-      zoom: this.data.zoom,
-      pitch: this.data.enable3d ? (parseFloat(this.data.pitchAngle) || 50) : 0,
+      zoom: this.data.zoom === "fit" ? 14 : this.data.zoom,
+      pitch: initialPitch,
       minZoom: 2,
       maxZoom: 20,
       attributionControl: false,
       scrollZoom: false, // disables scroll zoom on map creation (for Mapbox GL >=2.0.0)
+      // On phones a one-finger drag must scroll the PAGE, not pan the map
+      // (the desktop counterpart is the scrollZoom:false above). Cooperative
+      // gestures keep the map pannable with two fingers and show Mapbox's
+      // built-in "use two fingers" hint on a one-finger drag.
+      cooperativeGestures: this.getBreakpoint() === "mobile",
+    }
+
+    // Initial Zoom Level = "Show All POIs": start on the bounds of every POI
+    // (including the Home POI and uncategorized ones) instead of a fixed
+    // center/zoom. `bounds` overrides center/zoom in the constructor; the
+    // center/zoom above remain the fallback when there are no/one POI(s).
+    if (this.data.zoom === "fit") {
+      const coords = this.getAllPoiCoords()
+      if (coords.length > 1) {
+        const bounds = coords.reduce((b, c) => b.extend(c), new mapboxgl.LngLatBounds(coords[0], coords[0]))
+        // First approximation only — the container may not have its final
+        // (responsive) height yet, and the constructor's bounds-fit resets
+        // pitch to 0. applyFitAllCamera() redoes the fit precisely on "load".
+        this._fitAllBounds = bounds
+        mapOptions.bounds = bounds
+        mapOptions.fitBoundsOptions = { padding: 80 }
+      } else if (coords.length === 1) {
+        mapOptions.center = coords[0]
+      }
+    }
+
+    this.map = new mapboxgl.Map({
+      ...mapOptions,
       // Stadia Maps (watercolor/toner/terrain) authenticates every tile/glyph/TileJSON
       // request. If a Stadia key is set, append it to all stadiamaps.com requests.
       // (Leave the key blank to use Stadia domain-based auth instead.)
@@ -109,6 +314,12 @@ class ClearMap3 {
       },
     })
 
+    // Snapshot the starting camera so flyHome()/the Home button can return to
+    // it. Read from the map (not the raw settings) so the "Show All POIs"
+    // auto-fit camera is captured too — the constructor resolves bounds
+    // synchronously.
+    this.homeCamera = { center: this.map.getCenter(), zoom: this.map.getZoom(), pitch: initialPitch, bearing: 0 }
+
     // For Mapbox GL <2.0.0, also call:
     if (this.map.scrollZoom) this.map.scrollZoom.disable()
 
@@ -116,17 +327,41 @@ class ClearMap3 {
     if (this.data.showMapOptions) {
       this.map.addControl(new MapOptionsControl(this), "top-right")
     }
+    const homePosition = this.data.homeButtonPosition || "top-right"
+    if (this.data.showHomeButton && homePosition === "top-right") {
+      // Insert between MapOptionsControl and NavigationControl so the top-right
+      // stack reads Options → Home → Zoom → Fullscreen.
+      this.map.addControl(new HomeControl(this), "top-right")
+    }
     this.map.addControl(new mapboxgl.NavigationControl({ showCompass: false }), "top-right")
     if (mapboxgl.FullscreenControl) {
       this.map.addControl(new mapboxgl.FullscreenControl(), "top-right")
     }
+    if (this.data.showHomeButton && homePosition !== "top-right") {
+      this.map.addControl(new HomeControl(this), homePosition)
+    }
 
     // Fires on the initial style parse and again after any future setStyle()
-    this.map.on("style.load", () => this.applyMapTheme())
+    this.map.on("style.load", () => {
+      this.applyMapTheme()
+      // Runtime images (addImage) don't survive setStyle() — rebake them so
+      // POIs don't silently vanish after a future style swap. Skipped on the
+      // very first style.load, which fires before "load" (marker images
+      // aren't baked yet); that first bake happens in the "load" handler below.
+      if (this._markerImagesReady) this.prepareMarkerImages()
+    })
 
-    this.map.on("load", () => {
-      this.addSatelliteLayer() // first, so it sits below all custom layers/labels
+    this.map.on("load", async () => {
+      // Redo the "Show All POIs" fit now that the container has its final
+      // size, restoring the configured 3D pitch the constructor fit dropped.
+      this.applyFitAllCamera()
+
+      // Ordering matters: addSatelliteLayer() looks up the first symbol layer
+      // in the style to insert itself below labels — that lookup must run
+      // before any cm3- layers exist, so keep this call first.
+      this.addSatelliteLayer()
       this.addBoundaryLayers() // before POI layers so pins render on top
+      await this.prepareMarkerImages() // bake shape/icon images before any layer references them
       this.setupPoisSource()
       this.loadSubwayLines()
       this.animateMapLoad()
@@ -136,6 +371,26 @@ class ClearMap3 {
     this.map.on("zoom", () => {
       this.updateNameVisibility()
       this.updateSubwayLabelsVisibility()
+    })
+
+    // Backstop: a POI can never silently vanish because its icon image isn't
+    // registered yet (e.g. a race on a future setStyle(), or a shape name the
+    // regex below doesn't recognize). Bake the matching shape — or the gray
+    // fallback — synchronously under the exact id GL is asking for.
+    this.map.on("styleimagemissing", (e) => {
+      const id = e.id
+      if (!id || id.indexOf("cm3-") !== 0 || this.map.hasImage(id)) return
+
+      const match = id.match(/^cm3-shape-([a-z]+)-([0-9a-f]{6})$/i)
+      if (match) {
+        const [, shapeName, hex] = match
+        const { imageData, pixelRatio } = this.bakeShapeImage(shapeName, "#" + hex)
+        this.map.addImage(id, imageData, { pixelRatio })
+        return
+      }
+
+      const { imageData, pixelRatio } = this.bakeShapeImage(this.data.poiMarker || "circle", "#888888")
+      this.map.addImage(id, imageData, { pixelRatio })
     })
 
     // Allow filter panel to scroll with mouse wheel
@@ -272,7 +527,10 @@ class ClearMap3 {
     // Insert below the first symbol layer (if any) so place/road labels stay
     // readable over the imagery. Raster override styles have no symbol layer;
     // in that case it lands on top of the base raster but still below the
-    // boundary/POI/subway layers added afterwards.
+    // boundary/POI/subway layers added afterwards. This lookup must run
+    // before any cm3- POI/boundary layers are added (see the "load" handler
+    // ordering comment in createMap()) — otherwise it could find one of our
+    // own symbol layers and insert satellite imagery on top of it.
     const firstSymbolId = this.map.getStyle().layers.find((l) => l.type === "symbol")?.id
 
     this.map.addLayer(
@@ -304,6 +562,14 @@ class ClearMap3 {
     const filtersEl = document.getElementById(this.containerId + "-filters")
     if (!filtersEl) return
 
+    // The above-position bar sits over the page background, not the map, so
+    // satellite contrast flipping doesn't apply — force it off (not a bare
+    // return) so a satellite-default-on init can't leave a stale class.
+    if (this.isAboveMode()) {
+      filtersEl.classList.remove("cm3-on-dark")
+      return
+    }
+
     const isDarkBasemap = !!this.satelliteOn
     filtersEl.classList.toggle("cm3-on-dark", isDarkBasemap && this.isPanelSeeThrough(filtersEl))
   }
@@ -323,6 +589,155 @@ class ClearMap3 {
       pitch: visible ? (parseFloat(this.data.pitchAngle) || 50) : 0,
       duration: 800,
     })
+  }
+
+  // ---- Marker/icon image baking --------------------------------------------
+
+  /** Deterministic addImage() name for a (shape × category color) pair. */
+  shapeImageName(shapeName, colorHex) {
+    const safeColor = (colorHex || "888888").replace("#", "").toLowerCase()
+    return `cm3-shape-${CM3_SHAPES[shapeName] ? shapeName : "circle"}-${safeColor}`
+  }
+
+  /**
+   * Bake one shape into a canvas at devicePixelRatio (capped at 2). Plain
+   * canvas raster, not SDF — a canvas shape flagged sdf:true gives aliased
+   * edges/broken halos, and SDF is monochrome anyway (custom icons need a
+   * raster path regardless), so every marker image uses this same approach.
+   */
+  bakeShapeImage(shapeName, colorHex) {
+    const shapeDef = CM3_SHAPES[shapeName] || CM3_SHAPES.circle
+    const dpr = Math.min(window.devicePixelRatio || 1, 2)
+    const [w, h] = shapeDef.box
+
+    const canvas = document.createElement("canvas")
+    canvas.width = Math.round(w * dpr)
+    canvas.height = Math.round(h * dpr)
+    const ctx = canvas.getContext("2d")
+    ctx.scale(dpr, dpr)
+    shapeDef.draw(ctx, w, h, colorHex || "#888888")
+
+    return { imageData: ctx.getImageData(0, 0, canvas.width, canvas.height), pixelRatio: dpr }
+  }
+
+  /** Register a shape image with the map style if it isn't already there. */
+  registerShapeImage(shapeName, colorHex) {
+    const imageName = this.shapeImageName(shapeName, colorHex)
+    if (this.map.hasImage(imageName)) return imageName
+    const { imageData, pixelRatio } = this.bakeShapeImage(shapeName, colorHex)
+    this.map.addImage(imageName, imageData, { pixelRatio })
+    return imageName
+  }
+
+  /**
+   * Rasterize a custom per-POI icon (any format — SVG/PNG/WebP) into a
+   * baked-at-display-size image, named for that exact POI. Never uses
+   * map.loadImage(), which can't decode SVG: instead Image()+decode() into an
+   * offscreen canvas, same as the shape bake above. Baking at display size
+   * (icon_width × dpr) makes icon-size:1 universal — no per-feature scaling.
+   * Failures (broken URL, CORS-tainted canvas) are recorded so the POI falls
+   * back to its shape image instead of vanishing.
+   */
+  async rasterizeIconUrl(poiId, url, widthPx) {
+    const imageName = `cm3-icon-${poiId}`
+    try {
+      // Same-host URLs stored with the "other" scheme (http URL on an https
+      // page) would count as cross-origin and get blocked — rewrite them to
+      // the page's scheme so they stay same-origin.
+      let src = url
+      try {
+        const u = new URL(url, window.location.href)
+        if (u.host === window.location.host && u.protocol !== window.location.protocol) {
+          u.protocol = window.location.protocol
+          src = u.toString()
+        }
+      } catch (e) {
+        /* leave the URL as-is */
+      }
+
+      const img = new Image()
+      img.crossOrigin = "anonymous"
+      img.src = src
+      // Wait via load/error events, NOT img.decode() — Chromium can defer a
+      // detached raster image's decode() promise indefinitely (PNG/JPEG/WebP;
+      // SVG is unaffected), which would hang prepareMarkerImages() and block
+      // every map layer. drawImage() below decodes synchronously instead.
+      await new Promise((resolve, reject) => {
+        const fail = () => reject(new Error("icon failed to load: " + url))
+        if (img.complete) {
+          if (img.naturalWidth) resolve()
+          else fail()
+          return
+        }
+        img.addEventListener("load", resolve, { once: true })
+        img.addEventListener("error", fail, { once: true })
+      })
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2)
+      const displayW = widthPx || 32
+      let displayH = displayW
+      if (img.naturalWidth && img.naturalHeight) {
+        displayH = Math.round((img.naturalHeight / img.naturalWidth) * displayW)
+      }
+
+      const canvas = document.createElement("canvas")
+      canvas.width = Math.round(displayW * dpr)
+      canvas.height = Math.round(displayH * dpr)
+      const ctx = canvas.getContext("2d")
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+      const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height)
+
+      if (this.map.hasImage(imageName)) this.map.removeImage(imageName)
+      this.map.addImage(imageName, imageData, { pixelRatio: dpr })
+      this._customIconNames.set(poiId, imageName)
+    } catch (e) {
+      console.warn(`Clear Map: failed to load custom icon for POI ${poiId}`, e)
+      this._failedIcons.add(poiId)
+    }
+  }
+
+  /**
+   * Bake every marker image this page instance needs before any POI layer is
+   * added: one shape image per (shape × category color) in use, plus a gray
+   * fallback, plus one rasterized image per POI with a custom icon. Awaited
+   * in the "load" handler between addBoundaryLayers() and setupPoisSource().
+   */
+  async prepareMarkerImages() {
+    this._customIconNames = new Map() // poiId -> addImage() name
+    this._failedIcons = new Set()
+
+    const poiMarker = this.data.poiMarker || "circle"
+    const shapeKeys = new Set([`${poiMarker}|#888888`])
+    const iconTasks = []
+
+    Object.keys(this.data.pois || {}).forEach((catKey) => {
+      const categoryPois = this.data.pois[catKey]
+      if (!Array.isArray(categoryPois)) return
+      const categoryColor = this.data.categories?.[catKey]?.color || "#888888"
+      shapeKeys.add(`${poiMarker}|${categoryColor}`)
+
+      categoryPois.forEach((poi, idx) => {
+        if (!poi || !poi.icon) return
+        const poiId = `${catKey}-${idx}`
+        // Race each icon against a timeout: a hung fetch must never block
+        // setupPoisSource() — the POI just falls back to its shape image.
+        iconTasks.push(
+          Promise.race([
+            this.rasterizeIconUrl(poiId, poi.icon, parseInt(poi.icon_width, 10) || 32),
+            new Promise((resolve) => setTimeout(resolve, 8000)),
+          ])
+        )
+      })
+    })
+
+    shapeKeys.forEach((key) => {
+      const [shapeName, color] = key.split("|")
+      this.registerShapeImage(shapeName, color)
+    })
+
+    if (iconTasks.length) await Promise.allSettled(iconTasks)
+
+    this._markerImagesReady = true
   }
 
   addBoundaryLayers() {
@@ -391,11 +806,40 @@ class ClearMap3 {
       if (this.map.isSourceLoaded("pois")) {
         this.map.off("sourcedata", onSourceLoaded) // Prevent multiple executions
         this.addClusteringLayers()
+        this.addHomePoiLayer()
         this.setupMapInteractions()
       }
     }
 
     this.map.on("sourcedata", onSourceLoaded)
+  }
+
+  /** Data-driven text-offset: bottom-anchored shapes (pin/flag) need less vertical gap than center-anchored ones. */
+  poiLabelTextOffset() {
+    return ["match", ["get", "iconAnchor"], "bottom", ["literal", [0, 0.4]], ["literal", [0, 1.5]]]
+  }
+
+  /**
+   * Shared symbol-layer definition for a POI layer (main "unclustered-point"
+   * layer and the "cm3-home-poi" layer both use this). icon-allow-overlap +
+   * icon-ignore-placement are mandatory — without them, symbol collision
+   * culling would silently hide markers whenever they're close together.
+   */
+  buildPoiLayerDef(id, source, filter) {
+    const def = {
+      id: id,
+      type: "symbol",
+      source: source,
+      layout: {
+        "icon-image": ["get", "iconImage"],
+        "icon-size": 1,
+        "icon-anchor": ["get", "iconAnchor"],
+        "icon-allow-overlap": true,
+        "icon-ignore-placement": true,
+      },
+    }
+    if (filter) def.filter = filter
+    return def
   }
 
   addClusteringLayers() {
@@ -435,19 +879,10 @@ class ClearMap3 {
       },
     })
 
-    // Individual POI points
-    this.map.addLayer({
-      id: "unclustered-point",
-      type: "circle",
-      source: "pois",
-      filter: ["!", ["has", "point_count"]],
-      paint: {
-        "circle-color": ["get", "color"],
-        "circle-radius": 8,
-        "circle-stroke-width": 2,
-        "circle-stroke-color": "#fff",
-      },
-    })
+    // Individual POI points — symbol layer with a pre-baked raster image,
+    // same layer id as the old circle layer so every handler binding below
+    // keeps working unchanged.
+    this.map.addLayer(this.buildPoiLayerDef("unclustered-point", "pois", ["!", ["has", "point_count"]]))
 
     // POI labels (shown at zoom threshold)
     this.map.addLayer({
@@ -459,7 +894,7 @@ class ClearMap3 {
         "text-field": ["get", "name"],
         "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
         "text-size": 11,
-        "text-offset": [0, 1.5],
+        "text-offset": this.poiLabelTextOffset(),
         "text-anchor": "top",
       },
       paint: {
@@ -470,6 +905,97 @@ class ClearMap3 {
     })
 
     this.updateNameVisibility()
+  }
+
+  /**
+   * The Home POI: a separate, non-clustered source/layer pair so it's always
+   * visible on the map (never folds into a cluster) and never filtered by
+   * category/POI selection. Rendered after addClusteringLayers() so it draws
+   * on top. Skipped entirely when no Home POI is configured or it has no
+   * valid coordinates.
+   */
+  addHomePoiLayer() {
+    const homePoiId = this.data.homePoiId
+    if (!homePoiId) return
+
+    const [catKey, idxStr] = homePoiId.split("-")
+    const idx = parseInt(idxStr, 10)
+    const poi = this.data.pois?.[catKey]?.[idx]
+    if (!poi) return
+
+    const feature = this.buildPoiFeature(poi, catKey, idx)
+    if (!feature) return
+
+    this.map.addSource("cm3-home-poi", {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [feature] },
+    })
+
+    this.map.addLayer(this.buildPoiLayerDef("cm3-home-poi", "cm3-home-poi", null))
+
+    // Themed at creation, same pattern as poi-labels/cluster-count.
+    const theme = this.resolveTheme() || {}
+    const themeHaloWidth = parseFloat(theme.haloWidth)
+
+    this.map.addLayer({
+      id: "cm3-home-poi-label",
+      type: "symbol",
+      source: "cm3-home-poi",
+      layout: {
+        "text-field": ["get", "name"],
+        "text-font": ["Open Sans Semibold", "Arial Unicode MS Bold"],
+        "text-size": 11,
+        "text-offset": this.poiLabelTextOffset(),
+        "text-anchor": "top",
+      },
+      paint: {
+        "text-color": theme.labelColor || "#333",
+        "text-halo-color": theme.haloColor || "#fff",
+        "text-halo-width": isNaN(themeHaloWidth) ? 1 : themeHaloWidth,
+      },
+    })
+  }
+
+  /**
+   * Build one GeoJSON feature for a POI, including the resolved marker image
+   * (custom icon if loaded, else the shape image for this instance's marker
+   * shape/category color) and the matching icon-anchor. Returns null for
+   * invalid/non-numeric coordinates. Reused by poisToGeoJSON() and the Home
+   * POI's own single-feature source.
+   */
+  buildPoiFeature(poi, category, index) {
+    const lat = parseFloat(poi.lat)
+    const lng = parseFloat(poi.lng)
+    if (isNaN(lat) || isNaN(lng)) return null
+
+    const poiId = `${category}-${index}`
+    const categoryColor = this.data.categories?.[category]?.color || "#888888"
+    const poiMarker = this.data.poiMarker || "circle"
+
+    const customIconName = this._customIconNames?.get(poiId)
+    const hasCustomIcon = !!customIconName && !this._failedIcons?.has(poiId)
+    const shapeDef = CM3_SHAPES[poiMarker] || CM3_SHAPES.circle
+
+    return {
+      type: "Feature",
+      properties: {
+        id: poiId,
+        name: poi.name || "Unnamed POI",
+        address: poi.address || "",
+        description: poi.description || "",
+        photo: poi.photo || "",
+        logo: poi.logo || "",
+        website: poi.website || "",
+        category: category,
+        color: categoryColor,
+        iconImage: hasCustomIcon ? customIconName : this.shapeImageName(poiMarker, categoryColor),
+        iconAnchor: hasCustomIcon ? "center" : shapeDef.anchor,
+      },
+      geometry: {
+        type: "Point",
+        coordinates: [lng, lat],
+      },
+    }
   }
 
   poisToGeoJSON() {
@@ -485,12 +1011,22 @@ class ClearMap3 {
     }
 
     Object.keys(this.data.pois).forEach((category) => {
-      if (!this.activeCategories.has(category)) return
+      // Uncategorized POIs (the reserved "_uncategorized" bucket) have no
+      // chip, so they can never be toggled — they always render on the map
+      // regardless of the active category/POI selection.
+      const isUncategorized = category === "_uncategorized"
+      if (!isUncategorized && !this.activeCategories.has(category)) return
 
       const categoryPois = this.data.pois[category]
       if (!Array.isArray(categoryPois)) return
 
       categoryPois.forEach((poi, index) => {
+        const poiId = `${category}-${index}`
+
+        // The Home POI renders through its own dedicated source/layer — it
+        // never clusters and is never affected by category/POI filtering.
+        if (this.data.homePoiId && poiId === this.data.homePoiId) return
+
         // Validate coordinates exist and are numbers
         // Skip POIs with false, null, undefined, or invalid coordinates
         if (!poi || poi.lat === false || poi.lng === false || !poi.lat || !poi.lng) {
@@ -504,10 +1040,10 @@ class ClearMap3 {
           return
         }
 
-        const lat = parseFloat(poi.lat)
-        const lng = parseFloat(poi.lng)
+        if (!isUncategorized && !this.activePois.has(poiId) && this.activePois.size > 0) return
 
-        if (isNaN(lat) || isNaN(lng)) {
+        const feature = this.buildPoiFeature(poi, category, index)
+        if (!feature) {
           skippedPois.push({
             name: poi?.name || 'Unknown POI',
             reason: 'invalid_values',
@@ -516,30 +1052,7 @@ class ClearMap3 {
           return
         }
 
-        const poiId = `${category}-${index}`
-        if (!this.activePois.has(poiId) && this.activePois.size > 0) return
-
-        // Safely get category color
-        const categoryColor = this.data.categories[category]?.color || "#888888"
-
-        features.push({
-          type: "Feature",
-          properties: {
-            id: poiId,
-            name: poi.name || "Unnamed POI",
-            address: poi.address || "",
-            description: poi.description || "",
-            photo: poi.photo || "",
-            logo: poi.logo || "",
-            website: poi.website || "",
-            category: category,
-            color: categoryColor,
-          },
-          geometry: {
-            type: "Point",
-            coordinates: [lng, lat],
-          },
-        })
+        features.push(feature)
       })
     })
 
@@ -558,37 +1071,48 @@ class ClearMap3 {
   }
 
   updateNameVisibility() {
-    if (!this.map.getLayer("poi-labels")) return
-
     const currentZoom = this.map.getZoom()
     const visible = currentZoom >= this.data.zoomThreshold ? "visible" : "none"
 
-    this.map.setLayoutProperty("poi-labels", "visibility", visible)
+    if (this.map.getLayer("poi-labels")) {
+      this.map.setLayoutProperty("poi-labels", "visibility", visible)
+    }
+    if (this.map.getLayer("cm3-home-poi-label")) {
+      this.map.setLayoutProperty("cm3-home-poi-label", "visibility", visible)
+    }
   }
 
   setupMapInteractions() {
-    // Only setup interactions if we have POI layers
-    if (!this.map.getLayer("unclustered-point")) return
+    // Two layers can carry POIs: the regular clustered "unclustered-point"
+    // layer, and (if a Home POI is configured) "cm3-home-poi". Both get the
+    // same hover/click bindings.
+    const interactiveLayers = ["unclustered-point", "cm3-home-poi"].filter((id) => this.map.getLayer(id))
+    if (!interactiveLayers.length) return
 
-    // Hover effects
-    this.map.on("mouseenter", "unclustered-point", (e) => {
-      this.map.getCanvas().style.cursor = "pointer"
-      this.showPoiTooltip(e)
-    })
+    interactiveLayers.forEach((layerId) => {
+      // Hover effects
+      this.map.on("mouseenter", layerId, (e) => {
+        this.map.getCanvas().style.cursor = "pointer"
+        this.showPoiTooltip(e, layerId)
+      })
 
-    this.map.on("mouseleave", "unclustered-point", () => {
-      this.map.getCanvas().style.cursor = ""
-      this.hidePoiTooltip()
-    })
+      this.map.on("mouseleave", layerId, () => {
+        this.map.getCanvas().style.cursor = ""
+        this.hidePoiTooltip()
+      })
 
-    // Click to open the detail panel
-    this.map.on("click", "unclustered-point", (e) => {
-      const poi = e.features[0].properties
+      // Click flies to the POI (respecting the configured poi_zoom, never
+      // zooming out) then opens the detail panel once the camera settles.
+      this.map.on("click", layerId, (e) => {
+        const poi = e.features[0].properties
 
-      // Hide the hover tooltip when opening the panel
-      this.hidePoiTooltip()
+        this.hidePoiTooltip()
+        this.flyToPoi(poi.id)
 
-      this.openDetailPanel(poi.id)
+        this.map.once("moveend", () => {
+          this.openDetailPanel(poi.id)
+        })
+      })
     })
 
     // Cluster click to zoom
@@ -610,7 +1134,7 @@ class ClearMap3 {
 
     // Clicking empty map area closes the detail panel
     this.map.on("click", (e) => {
-      const layers = ["unclustered-point", "clusters"].filter((id) => this.map.getLayer(id))
+      const layers = [...interactiveLayers, "clusters"].filter((id) => this.map.getLayer(id))
       const features = layers.length ? this.map.queryRenderedFeatures(e.point, { layers }) : []
       if (features.length === 0) {
         this.closeDetailPanel()
@@ -727,7 +1251,9 @@ class ClearMap3 {
     }
   }
 
-  showPoiTooltip(e) {
+  showPoiTooltip(e, layerId) {
+    this.hidePoiTooltip() // clear any previous tooltip + its mousemove listener first
+
     const poi = e.features[0].properties
 
     const tooltip = document.createElement("div")
@@ -739,18 +1265,24 @@ class ClearMap3 {
 
     document.body.appendChild(tooltip)
 
-    const moveTooltip = (e) => {
-      tooltip.style.left = e.pageX + 10 + "px"
-      tooltip.style.top = e.pageY - 10 + "px"
+    const moveTooltip = (moveEvt) => {
+      tooltip.style.left = moveEvt.pageX + 10 + "px"
+      tooltip.style.top = moveEvt.pageY - 10 + "px"
     }
 
-    this.map.on("mousemove", "unclustered-point", moveTooltip)
+    this.map.on("mousemove", layerId, moveTooltip)
+    this._activeTooltip = { layerId, moveTooltip }
     moveTooltip(e.originalEvent)
   }
 
   hidePoiTooltip() {
     const tooltip = document.querySelector(".clear-map-3-tooltip")
     if (tooltip) tooltip.remove()
+
+    if (this._activeTooltip) {
+      this.map.off("mousemove", this._activeTooltip.layerId, this._activeTooltip.moveTooltip)
+      this._activeTooltip = null
+    }
   }
 
   /**
@@ -758,13 +1290,16 @@ class ClearMap3 {
    * radius via a data-driven paint expression (no feature-state plumbing needed).
    */
   highlightPoi(poiId) {
-    if (!this.map.getLayer("unclustered-point")) return
-    this.map.setPaintProperty("unclustered-point", "circle-radius", ["case", ["==", ["get", "id"], poiId], 11, 8])
+    const expr = ["case", ["==", ["get", "id"], poiId], 1.375, 1] // 11/8 = the old circle-radius hover ratio
+    ;["unclustered-point", "cm3-home-poi"].forEach((layerId) => {
+      if (this.map.getLayer(layerId)) this.map.setLayoutProperty(layerId, "icon-size", expr)
+    })
   }
 
   unhighlightPoi() {
-    if (!this.map.getLayer("unclustered-point")) return
-    this.map.setPaintProperty("unclustered-point", "circle-radius", 8)
+    ;["unclustered-point", "cm3-home-poi"].forEach((layerId) => {
+      if (this.map.getLayer(layerId)) this.map.setLayoutProperty(layerId, "icon-size", 1)
+    })
   }
 
   // ---- XO-style hover card (filter-panel POI row hover) --------------------
@@ -890,11 +1425,217 @@ class ClearMap3 {
     return Math.min(480, Math.max(320, width * 0.4))
   }
 
+  // ---- Home camera / POI camera behavior ------------------------------------
+
+  /**
+   * Precise "Show All POIs" fit, run on "load" once the container has its
+   * final responsive size: 60px padding (the constructor pass uses a looser
+   * 80 against a possibly-wrong canvas size) and the configured 3D pitch,
+   * which the constructor's bounds-fit resets to 0. Also re-snapshots the
+   * home camera so the Home button / deselect return to this exact view.
+   */
+  applyFitAllCamera() {
+    if (!this._fitAllBounds) return
+
+    const pitch = this.homeCamera ? this.homeCamera.pitch : 0
+    let cam
+    try {
+      // GL JS v3.5+ accounts for pitch when fitting; older builds ignore it.
+      cam = this.map.cameraForBounds(this._fitAllBounds, { padding: 60, pitch, bearing: 0 })
+    } catch (e) {
+      cam = this.map.cameraForBounds(this._fitAllBounds, { padding: 60 })
+    }
+    if (!cam) return
+
+    this.map.jumpTo({ center: cam.center, zoom: cam.zoom, pitch, bearing: 0 })
+    this.homeCamera = { center: this.map.getCenter(), zoom: this.map.getZoom(), pitch, bearing: 0 }
+  }
+
+  /** [lng, lat] pairs for every POI with valid coordinates, across all buckets. */
+  getAllPoiCoords() {
+    const coords = []
+    Object.keys(this.data.pois || {}).forEach((catKey) => {
+      const pois = this.data.pois[catKey]
+      if (!Array.isArray(pois)) return
+      pois.forEach((poi) => {
+        if (!poi || poi.lat === false || poi.lng === false || !poi.lat || !poi.lng) return
+        const lat = parseFloat(poi.lat)
+        const lng = parseFloat(poi.lng)
+        if (isNaN(lat) || isNaN(lng)) return
+        coords.push([lng, lat])
+      })
+    })
+    return coords
+  }
+
+  /** Resolve data.poiZoom to an int; 15 if absent/invalid, 0 means "don't zoom in". */
+  resolvePoiZoom() {
+    const raw = this.data.poiZoom
+    if (raw === undefined || raw === null || raw === "") return 15
+    const zoom = parseInt(raw, 10)
+    return isNaN(zoom) ? 15 : zoom
+  }
+
+  /** Animate the camera back to the map's starting position (center/zoom/pitch/bearing). */
+  flyHome() {
+    if (!this.map || !this.homeCamera) return
+    this.map.flyTo({
+      center: this.homeCamera.center,
+      zoom: this.homeCamera.zoom,
+      pitch: this.homeCamera.pitch,
+      bearing: this.homeCamera.bearing,
+      padding: { top: 0, bottom: 0, left: 0, right: 0 },
+    })
+  }
+
+  /**
+   * Fly the camera to a single POI, respecting the configured poi_zoom
+   * (0 = don't zoom in, and it never zooms OUT from the current view). Used
+   * by both the list-row click and the map-marker click, with the same
+   * overlay padding so the detail panel never covers the pin.
+   */
+  flyToPoi(poiId) {
+    const [catKey, idxStr] = poiId.split("-")
+    const poi = this.data.pois?.[catKey]?.[parseInt(idxStr, 10)]
+    if (!poi || !poi.lng || !poi.lat) return
+
+    const coordinates = [poi.lng, poi.lat]
+    const poiZoom = this.resolvePoiZoom()
+    const targetZoom = poiZoom === 0 ? this.map.getZoom() : Math.max(this.map.getZoom(), poiZoom)
+    const isOverlay = this.data.poiPanelMode !== "push" && this.getBreakpoint() !== "mobile"
+
+    this.map.flyTo({
+      center: coordinates,
+      zoom: targetZoom,
+      padding: isOverlay ? { top: 0, bottom: 0, left: 0, right: this.getDetailPanelWidth() } : { top: 0, bottom: 0, left: 0, right: 0 },
+    })
+  }
+
+  /**
+   * Camera padding that keeps the map's usable viewport clear of the filter
+   * panel: a left inset on desktop/tablet (the panel floats top-left), a
+   * bottom inset on the mobile bottom-sheet.
+   */
+  getFilterPanelPadding() {
+    const base = { top: 60, bottom: 60, left: 60, right: 60 }
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    if (!filtersEl || filtersEl.style.display === "none") return base
+
+    const rect = filtersEl.getBoundingClientRect()
+    const mapEl = this.map.getContainer()
+
+    if (this.isAboveMode()) {
+      // Collapsed: the bar sits above the map and doesn't occlude it, so the
+      // default padding applies. Expanded: the body drops down over the top
+      // of the map, so pad the top by its height (capped, same guard as the
+      // mobile bottom sheet, so fitBounds never gets padding taller than the
+      // map).
+      if (filtersEl.classList.contains("collapsed")) return base
+
+      const bodyEl = filtersEl.querySelector(".cm3-filter-body")
+      const bodyHeight = bodyEl ? bodyEl.getBoundingClientRect().height : 0
+      const maxTop = Math.round((mapEl?.clientHeight || 400) * 0.4)
+      return { top: Math.min(bodyHeight + 40, maxTop), bottom: 60, left: 40, right: 40 }
+    }
+
+    if (this.getBreakpoint() === "mobile") {
+      // The bottom sheet can be up to 70% of the map tall; padding that
+      // exceeds the map height makes Mapbox refuse the fitBounds move
+      // entirely, so cap the inset at 40% of the map height.
+      const maxBottom = Math.round((mapEl?.clientHeight || 400) * 0.4)
+      return { top: 60, bottom: Math.min((rect.height || 80) + 40, maxBottom), left: 40, right: 40 }
+    }
+
+    // Same guard horizontally: a wide panel on a narrow map must not eat the
+    // whole viewport.
+    const maxLeft = Math.round((mapEl?.clientWidth || 800) * 0.5)
+    return { top: 60, bottom: 60, left: Math.min((rect.width || 0) + 40, maxLeft), right: 60 }
+  }
+
+  /**
+   * Camera behavior when a category chip is selected: fit all of that
+   * category's POIs in view (or fly to the lone POI). Current pitch is
+   * preserved so 3D tilt survives the move; the Home POI is excluded (it
+   * isn't part of the category view — it's always visible regardless).
+   */
+  fitCategoryBounds(catKey) {
+    const categoryPois = this.data.pois?.[catKey]
+    if (!Array.isArray(categoryPois) || !categoryPois.length) return
+
+    const homePoiId = this.data.homePoiId
+    const coords = []
+
+    categoryPois.forEach((poi, idx) => {
+      if (!poi || poi.lat === false || poi.lng === false || !poi.lat || !poi.lng) return
+      if (homePoiId && `${catKey}-${idx}` === homePoiId) return
+
+      const lat = parseFloat(poi.lat)
+      const lng = parseFloat(poi.lng)
+      if (isNaN(lat) || isNaN(lng)) return
+
+      coords.push([lng, lat])
+    })
+
+    if (!coords.length) return
+
+    const padding = this.getFilterPanelPadding()
+    const pitch = this.map.getPitch()
+    const poiZoom = this.resolvePoiZoom() || 15
+
+    if (coords.length === 1) {
+      this.map.flyTo({ center: coords[0], zoom: poiZoom, pitch, padding })
+      return
+    }
+
+    const bounds = coords.reduce((b, c) => b.extend(c), new mapboxgl.LngLatBounds(coords[0], coords[0]))
+    this.map.fitBounds(bounds, { padding, pitch, maxZoom: poiZoom })
+  }
+
+  /**
+   * Reset category/POI filtering back to "everything visible". Shared by the
+   * chip deselect click and the Home button's full reset — the Home button
+   * suppresses the camera move here (flyHome:false) because it also closes
+   * the detail panel and wants a single flyHome() at the very end.
+   */
+  clearCategorySelection(options = {}) {
+    const { flyHome = true } = options
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    const previousCategory = this.filteredCategory
+
+    this.filteredCategory = null
+    this.activeCategories = new Set(Object.keys(this.data.categories || {}))
+    this.activePois.clear()
+    this.initializeActivePois()
+
+    if (filtersEl) {
+      filtersEl.querySelectorAll(".cm3-chip").forEach((c) => c.classList.remove("active"))
+      if (previousCategory) {
+        const prevListEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${previousCategory}"]`)
+        if (prevListEl) this.closePoiList(prevListEl)
+      }
+    }
+
+    this.updateMap()
+    this.closeDetailPanel()
+    if (flyHome) this.flyHome()
+  }
+
+  /** Home button: full reset — clear any category filter, close the detail panel, fly home. */
+  resetToHome() {
+    if (this.filteredCategory) {
+      this.clearCategorySelection({ flyHome: false })
+    }
+    this.closeDetailPanel()
+    this.flyHome()
+  }
+
   /**
    * Populate and open the POI detail panel. Reads the full POI record from
    * this.data (NOT the GeoJSON feature properties, which Mapbox stringifies).
    */
   openDetailPanel(poiId) {
+    if (this.isAboveMode()) this.setFilterCollapsed(true)
+
     const [catKey, idxStr] = poiId.split("-")
     const poi = this.data.pois?.[catKey]?.[parseInt(idxStr, 10)]
     if (!poi) return
@@ -942,6 +1683,12 @@ class ClearMap3 {
     panelEl.classList.add("open")
     panelEl.setAttribute("aria-hidden", "false")
 
+    // Mobile: make the sheet modal — backdrop on, page scroll locked.
+    if (this.getBreakpoint() === "mobile") {
+      if (this.detailBackdropEl) this.detailBackdropEl.classList.add("open")
+      document.documentElement.classList.add("cm3-scroll-lock")
+    }
+
     // Mark the matching row active in the filter panel, if present
     const filtersEl = document.getElementById(this.containerId + "-filters")
     if (filtersEl) {
@@ -962,6 +1709,11 @@ class ClearMap3 {
     panelEl.classList.remove("open")
     panelEl.setAttribute("aria-hidden", "true")
     this.closeLightbox()
+
+    // Always undo the mobile modal state, regardless of the breakpoint the
+    // viewport has moved to since the panel opened.
+    if (this.detailBackdropEl) this.detailBackdropEl.classList.remove("open")
+    document.documentElement.classList.remove("cm3-scroll-lock")
 
     const filtersEl = document.getElementById(this.containerId + "-filters")
     if (filtersEl) filtersEl.querySelectorAll(".cm3-poi-row").forEach((row) => row.classList.remove("active"))
@@ -988,6 +1740,19 @@ class ClearMap3 {
   setupDetailPanel() {
     const panelEl = document.getElementById(this.containerId + "-detail")
     if (!panelEl) return
+
+    // Mobile: the detail sheet is modal — a fixed backdrop under it swallows
+    // every tap/drag so neither the map nor the page can move until the sheet
+    // is closed. It MUST be a sibling of the panel, not a <body> child: theme
+    // wrappers (Salient's .container-wrap etc.) create stacking contexts that
+    // trap the panel's z-index, so a root-level backdrop would paint over the
+    // sheet and block its own close button. As a sibling it shares the panel's
+    // stacking context and its lower z-index keeps it underneath, while
+    // position:fixed still covers the full viewport.
+    this.detailBackdropEl = document.createElement("div")
+    this.detailBackdropEl.className = "cm3-detail-backdrop"
+    this.detailBackdropEl.addEventListener("touchmove", (e) => e.preventDefault(), { passive: false })
+    panelEl.parentElement.insertBefore(this.detailBackdropEl, panelEl)
 
     const closeBtn = panelEl.querySelector(".cm3-detail-close")
     const edgeBtn = panelEl.querySelector(".cm3-detail-edge")
@@ -1146,55 +1911,6 @@ class ClearMap3 {
     if (lb) lb.classList.remove("open")
   }
 
-  addBuildingMarker() {
-    if (!this.data.buildingCoords) return
-
-    const el = document.createElement("div")
-    el.className = "building-marker"
-    // Use custom PNG or SVG if provided, else fallback
-    if (this.data.buildingIconPNG) {
-      el.innerHTML = `<img src="${this.data.buildingIconPNG}" style="width:${this.data.buildingIconWidth};height:auto;display:block;" alt="Building Icon" />`
-    } else if (this.data.buildingIconSVG) {
-      el.innerHTML = `<img src="${this.data.buildingIconSVG}" style="width:${this.data.buildingIconWidth};height:auto;display:block;" alt="Building Icon" />`
-    } else {
-      el.innerHTML = this.getBuildingIconSVG()
-    }
-
-    new mapboxgl.Marker(el).setLngLat([this.data.buildingCoords.lng, this.data.buildingCoords.lat]).addTo(this.map)
-
-    // The hover tooltip is optional (Settings > Show Building Tooltip). The
-    // building icon itself always shows regardless of this toggle.
-    if (this.data.buildingShowTooltip === false) return
-
-    const address = this.data.buildingAddress || ""
-    const hasDetails = this.data.buildingDescription || this.data.buildingPhone || this.data.buildingEmail
-
-    // Polished popup matching the POI popup styling (centered, name/divider/details).
-    let info = `<div class="building-popup"><div class="building-popup-content">`
-    if (address) info += `<div class="building-popup-name">${address}</div>`
-    if (address && hasDetails) info += `<div class="building-popup-divider"></div>`
-    if (this.data.buildingDescription) info += `<div class="building-popup-description">${this.data.buildingDescription}</div>`
-    if (this.data.buildingPhone) info += `<div class="building-popup-contact"><a href="tel:${this.data.buildingPhone}">${this.data.buildingPhone}</a></div>`
-    if (this.data.buildingEmail) info += `<div class="building-popup-contact"><a href="mailto:${this.data.buildingEmail}">${this.data.buildingEmail}</a></div>`
-    info += `</div></div>`
-
-    const coords = [this.data.buildingCoords.lng, this.data.buildingCoords.lat]
-    const popup = new mapboxgl.Popup({ offset: 24, closeButton: false }).setHTML(info)
-    el.addEventListener("mouseenter", () => popup.addTo(this.map).setLngLat(coords))
-    el.addEventListener("mouseleave", () => popup.remove())
-    el.addEventListener("click", () => popup.addTo(this.map).setLngLat(coords))
-  }
-
-  getBuildingIconSVG() {
-    const width = this.data.buildingIconWidth
-    return `
-            <svg width="${width}" height="${width}" viewBox="0 0 40 40" class="building-icon">
-                <circle cx="20" cy="20" r="18" fill="#D4A574" stroke="#fff" stroke-width="3"/>
-                <circle cx="20" cy="20" r="8" fill="#fff"/>
-            </svg>
-        `
-  }
-
   setupFilters() {
     const filtersEl = document.getElementById(this.containerId + "-filters")
     if (!filtersEl) return
@@ -1206,62 +1922,69 @@ class ClearMap3 {
     const headerEl = filtersEl.querySelector(".cm3-filter-header")
     const dragHandle = filtersEl.querySelector(".cm3-drag-handle")
 
-    const toggleCollapsed = () => {
-      const isCollapsed = filtersEl.classList.toggle("collapsed")
-      if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(!isCollapsed))
-      this.animateFiltersToggle(filtersEl)
-    }
+    const toggleCollapsed = () => this.setFilterCollapsed(!filtersEl.classList.contains("collapsed"))
 
     if (toggleBtn) toggleBtn.addEventListener("click", toggleCollapsed)
     if (dragHandle) dragHandle.addEventListener("click", toggleCollapsed)
     if (headerEl) {
       headerEl.addEventListener("click", (e) => {
-        if (this.getBreakpoint() !== "mobile") return
+        if (this.getBreakpoint() !== "mobile" && !this.isAboveMode()) return
         if (e.target.closest(".cm3-filter-toggle")) return // avoid double-firing with the chevron button
         toggleCollapsed()
       })
     }
 
-    // Category chips: click selects/deselects a category and opens/closes its POI list
+    // A category icon that fails to load (broken URL, SVG served with no
+    // intrinsic size, blocked mixed-content request) would leave a blank gap
+    // where the icon should be — swap it for the category-colored dot instead
+    // so the chip always has its visual marker.
+    filtersEl.querySelectorAll(".cm3-chip-icon").forEach((img) => {
+      const swapToDot = () => {
+        const dot = document.createElement("span")
+        dot.className = "cm3-chip-dot"
+        img.replaceWith(dot)
+      }
+      if (img.complete && img.naturalWidth === 0) swapToDot()
+      else img.addEventListener("error", swapToDot)
+    })
+
+    // Category chips: click selects/deselects a category and opens/closes its
+    // POI list. Selecting fits the camera to that category's POIs; deselecting
+    // flies back to the home camera (symmetric behavior).
     filtersEl.querySelectorAll(".cm3-chip").forEach((chip) => {
       chip.addEventListener("click", () => {
         this.cancelHoverCard()
 
         const catKey = chip.dataset.category
         const isCurrentlyFiltered = this.filteredCategory === catKey
-        const listEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${catKey}"]`)
 
         if (isCurrentlyFiltered) {
-          // Deselect - show all categories, collapse the list
-          this.filteredCategory = null
-          this.activeCategories = new Set(Object.keys(this.data.categories || {}))
-          this.activePois.clear()
-          this.initializeActivePois()
-
-          filtersEl.querySelectorAll(".cm3-chip").forEach((c) => c.classList.remove("active"))
-          if (listEl) this.closePoiList(listEl)
-        } else {
-          // Select (switching from another category closes its list first)
-          const previousCategory = this.filteredCategory
-          if (previousCategory) {
-            const prevListEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${previousCategory}"]`)
-            if (prevListEl) this.closePoiList(prevListEl)
-          }
-
-          this.filteredCategory = catKey
-          this.activeCategories = new Set([catKey])
-          this.activePois.clear()
-          if (this.data.pois[catKey]) {
-            this.data.pois[catKey].forEach((poi, idx) => {
-              this.activePois.add(`${catKey}-${idx}`)
-            })
-          }
-
-          filtersEl.querySelectorAll(".cm3-chip").forEach((c) => c.classList.toggle("active", c === chip))
-          if (listEl) this.openPoiList(listEl)
+          this.clearCategorySelection()
+          return
         }
 
+        // Select (switching from another category closes its list first)
+        const previousCategory = this.filteredCategory
+        if (previousCategory) {
+          const prevListEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${previousCategory}"]`)
+          if (prevListEl) this.closePoiList(prevListEl)
+        }
+
+        this.filteredCategory = catKey
+        this.activeCategories = new Set([catKey])
+        this.activePois.clear()
+        if (this.data.pois[catKey]) {
+          this.data.pois[catKey].forEach((poi, idx) => {
+            this.activePois.add(`${catKey}-${idx}`)
+          })
+        }
+
+        filtersEl.querySelectorAll(".cm3-chip").forEach((c) => c.classList.toggle("active", c === chip))
+        const listEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${catKey}"]`)
+        if (listEl) this.openPoiList(listEl)
+
         this.updateMap()
+        this.fitCategoryBounds(catKey)
       })
     })
 
@@ -1282,18 +2005,7 @@ class ClearMap3 {
         this.cancelHoverCard()
 
         const poiId = row.dataset.poi
-        const [catKey, idx] = poiId.split("-")
-        const poi = this.data.pois[catKey]?.[parseInt(idx, 10)]
-        if (!poi || !poi.lng || !poi.lat) return
-
-        const coordinates = [poi.lng, poi.lat]
-        const isOverlay = this.data.poiPanelMode !== "push" && this.getBreakpoint() !== "mobile"
-
-        this.map.flyTo({
-          center: coordinates,
-          zoom: Math.max(this.data.zoom, 16),
-          padding: isOverlay ? { top: 0, bottom: 0, left: 0, right: this.getDetailPanelWidth() } : { top: 0, bottom: 0, left: 0, right: 0 },
-        })
+        this.flyToPoi(poiId)
 
         this.map.once("moveend", () => {
           this.openDetailPanel(poiId)
@@ -1387,6 +2099,16 @@ class ClearMap3 {
     if (width <= 768) return "mobile"
     if (width <= 1024) return "tablet"
     return "desktop"
+  }
+
+  /**
+   * Whether Filter Panel Position is "above" — a full-width bar in normal
+   * flow above the map, active at every breakpoint (bypasses the mobile
+   * drawer entirely).
+   * @returns {boolean}
+   */
+  isAboveMode() {
+    return this.data.filterPosition === "above"
   }
 
   /**
@@ -1504,6 +2226,15 @@ class ClearMap3 {
     const filtersEl = document.getElementById(this.containerId + "-filters")
     if (!filtersEl) return
 
+    // "above" position bypasses the mobile drawer entirely at every
+    // breakpoint — it's a full-width bar, not a bottom sheet.
+    if (this.isAboveMode()) {
+      filtersEl.classList.remove("cm3-mobile-drawer")
+      filtersEl.classList.toggle("cm3-mobile-hidden",
+        this.getBreakpoint() === "mobile" && this.data.mobileFilters === "hidden")
+      return
+    }
+
     const breakpoint = this.getBreakpoint()
 
     filtersEl.classList.remove("cm3-mobile-hidden", "cm3-mobile-drawer")
@@ -1559,12 +2290,32 @@ class ClearMap3 {
   }
 
   /**
-   * Collapse/expand the filter panel body. On mobile the sheet position is
-   * driven purely by CSS transform off the .collapsed class, so GSAP only
-   * needs to run the desktop/tablet height+opacity animation.
+   * Collapse or expand the filter panel, syncing the toggle button's
+   * aria-expanded state. No-op if the panel is already in the requested
+   * state.
+   * @param {boolean} collapsed
+   */
+  setFilterCollapsed(collapsed) {
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    if (!filtersEl) return
+
+    const isCollapsed = filtersEl.classList.contains("collapsed")
+    if (isCollapsed === collapsed) return
+
+    filtersEl.classList.toggle("collapsed", collapsed)
+    const toggleBtn = filtersEl.querySelector(".cm3-filter-toggle")
+    if (toggleBtn) toggleBtn.setAttribute("aria-expanded", String(!collapsed))
+    this.animateFiltersToggle(filtersEl)
+  }
+
+  /**
+   * Collapse/expand the filter panel body. On mobile (and not in "above"
+   * position mode) the sheet position is driven purely by CSS transform off
+   * the .collapsed class, so GSAP only needs to run the desktop/tablet/above
+   * height+opacity animation.
    */
   animateFiltersToggle(filtersEl) {
-    if (this.getBreakpoint() === "mobile") return
+    if (this.getBreakpoint() === "mobile" && !this.isAboveMode()) return
 
     if (typeof gsap !== "undefined") {
       const body = filtersEl.querySelector(".cm3-filter-body")
@@ -1587,6 +2338,7 @@ class ClearMap3 {
 class MapOptionsControl {
   constructor(clearMap) {
     this.clearMap = clearMap
+    this.isOpen = false
     this._onKeydown = this._onKeydown.bind(this)
   }
 
@@ -1624,8 +2376,9 @@ class MapOptionsControl {
     this.container.appendChild(this.button)
     this.container.appendChild(this.popover)
 
-    // Options are visible on load; the button collapses/expands them.
-    this.open()
+    // Options are visible on load only when the "Open by Default" setting is on;
+    // the button always collapses/expands them regardless.
+    if (this.clearMap.data.mapOptionsOpenDefault) this.open()
 
     return this.container
   }
@@ -1678,6 +2431,47 @@ class MapOptionsControl {
   }
 }
 
+/**
+ * Custom Mapbox IControl: a single "Home" button that resets the map — clears
+ * any active category filter, closes the POI detail panel, and flies back to
+ * the starting camera. Only added when data.showHomeButton is truthy.
+ */
+class HomeControl {
+  constructor(clearMap) {
+    this.clearMap = clearMap
+  }
+
+  onAdd(map) {
+    this.map = map
+
+    this.container = document.createElement("div")
+    this.container.className = "mapboxgl-ctrl mapboxgl-ctrl-group cm3-home-ctl"
+
+    this.button = document.createElement("button")
+    this.button.type = "button"
+    this.button.setAttribute("aria-label", "Reset map view")
+    this.button.title = "Back to start"
+    this.button.innerHTML = `
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M3 11l9-8 9 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M5 10v10a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V10" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      </svg>
+    `
+    this.button.addEventListener("click", (e) => {
+      e.stopPropagation()
+      this.clearMap.resetToHome()
+    })
+
+    this.container.appendChild(this.button)
+    return this.container
+  }
+
+  onRemove() {
+    if (this.container.parentNode) this.container.parentNode.removeChild(this.container)
+    this.map = undefined
+  }
+}
+
 // Initialize maps when DOM is ready
 document.addEventListener("DOMContentLoaded", function () {
   document.querySelectorAll(".clear-map-3-container").forEach((container) => {
@@ -1686,7 +2480,9 @@ document.addEventListener("DOMContentLoaded", function () {
     const dataVar = "clearMap3Data_" + jsVarName
 
     if (window[dataVar]) {
-      new ClearMap3(mapId, window[dataVar])
+      // Keep a handle per map for debugging/inspection (multiple maps per page supported).
+      window.clearMap3Instances = window.clearMap3Instances || {}
+      window.clearMap3Instances[mapId] = new ClearMap3(mapId, window[dataVar])
     } else {
       console.error("Clear Map: Data not found for", dataVar)
     }

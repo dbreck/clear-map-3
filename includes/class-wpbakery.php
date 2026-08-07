@@ -193,7 +193,7 @@ class Clear_Map3_WPBakery {
 		foreach ( $pois as $category_key => $category_pois ) {
 			$category_name = isset( $categories[ $category_key ]['name'] )
 				? $categories[ $category_key ]['name']
-				: $category_key;
+				: ( '_uncategorized' === $category_key ? __( 'No category', 'clear-map-3' ) : $category_key );
 
 			foreach ( $category_pois as $index => $poi ) {
 				// Only include POIs that have coordinates.
@@ -268,16 +268,16 @@ class Clear_Map3_WPBakery {
 					),
 
 					// =====================
-					// Map Position Group
+					// Map Home Group
 					// =====================
 					array(
 						'type'        => 'dropdown',
-						'heading'     => __( 'Center On', 'clear-map-3' ),
+						'heading'     => __( 'Home POI', 'clear-map-3' ),
 						'param_name'  => 'center_on',
 						'value'       => $this->get_center_on_options(),
 						'std'         => '',
-						'description' => __( 'Center the map on a specific POI, or use custom coordinates below.', 'clear-map-3' ),
-						'group'       => __( 'Map Position', 'clear-map-3' ),
+						'description' => __( 'The POI the map opens on and returns to; it is always visible on the map and hidden from the filter list.', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
 					),
 					array(
 						'type'        => 'textfield',
@@ -289,7 +289,7 @@ class Clear_Map3_WPBakery {
 							'element'  => 'center_on',
 							'is_empty' => true,
 						),
-						'group'       => __( 'Map Position', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
 					),
 					array(
 						'type'        => 'textfield',
@@ -301,7 +301,7 @@ class Clear_Map3_WPBakery {
 							'element'  => 'center_on',
 							'is_empty' => true,
 						),
-						'group'       => __( 'Map Position', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
 					),
 					array(
 						'type'        => 'dropdown',
@@ -310,13 +310,14 @@ class Clear_Map3_WPBakery {
 						'value'       => $this->get_center_on_options(),
 						'std'         => '',
 						'description' => __( 'Automatically open this POI\'s info panel when the map loads.', 'clear-map-3' ),
-						'group'       => __( 'Map Position', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
 					),
 					array(
 						'type'        => 'dropdown',
 						'heading'     => __( 'Initial Zoom Level', 'clear-map-3' ),
 						'param_name'  => 'zoom',
 						'value'       => array(
+							__( 'Show All POIs (auto-fit)', 'clear-map-3' ) => 'fit',
 							__( 'Street Level (18)', 'clear-map-3' )  => '18',
 							__( 'Block Level (17)', 'clear-map-3' )   => '17',
 							__( 'Buildings (16)', 'clear-map-3' )     => '16',
@@ -336,7 +337,36 @@ class Clear_Map3_WPBakery {
 						),
 						'std'         => '14',
 						'description' => __( 'How zoomed in the map should be initially.', 'clear-map-3' ),
-						'group'       => __( 'Map Position', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Show Home Button', 'clear-map-3' ),
+						'param_name'  => 'show_home_button',
+						'value'       => array(
+							__( 'No', 'clear-map-3' )  => 'no',
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+						),
+						'std'         => 'no',
+						'description' => __( 'Adds a Home button that resets the map to the Map Home position, clears filters, and closes the POI panel.', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Home Button Position', 'clear-map-3' ),
+						'param_name'  => 'home_button_position',
+						'value'       => array(
+							__( 'With map controls (top right)', 'clear-map-3' ) => 'top-right',
+							__( 'Top Left', 'clear-map-3' )     => 'top-left',
+							__( 'Bottom Right', 'clear-map-3' ) => 'bottom-right',
+							__( 'Bottom Left', 'clear-map-3' )  => 'bottom-left',
+						),
+						'std'         => 'top-right',
+						'dependency'  => array(
+							'element' => 'show_home_button',
+							'value'   => array( 'yes' ),
+						),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
 					),
 
 					// =====================
@@ -434,6 +464,38 @@ class Clear_Map3_WPBakery {
 						'description' => __( 'Corner button with 3D and Satellite toggles.', 'clear-map-3' ),
 						'group'       => __( 'Map Display', 'clear-map-3' ),
 					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Map Options Open by Default', 'clear-map-3' ),
+						'param_name'  => 'map_options_open_default',
+						'value'       => array(
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+							__( 'No', 'clear-map-3' )  => 'no',
+						),
+						'std'         => 'yes',
+						'dependency'  => array(
+							'element' => 'show_map_options',
+							'value'   => array( 'yes' ),
+						),
+						'description' => __( 'Whether the Map Options popover starts open when the map loads.', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'POI Marker Shape', 'clear-map-3' ),
+						'param_name'  => 'poi_marker',
+						'value'       => array(
+							__( 'Circle', 'clear-map-3' )   => 'circle',
+							__( 'Map Pin', 'clear-map-3' )  => 'pin',
+							__( 'Building', 'clear-map-3' ) => 'building',
+							__( 'House', 'clear-map-3' )    => 'house',
+							__( 'Star', 'clear-map-3' )     => 'star',
+							__( 'Flag', 'clear-map-3' )     => 'flag',
+						),
+						'std'         => 'circle',
+						'description' => __( 'Marker shape for all POIs (POIs with a custom icon use that instead).', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
 
 					// =====================
 					// Filter Panel Group
@@ -474,6 +536,18 @@ class Clear_Map3_WPBakery {
 					),
 					array(
 						'type'        => 'dropdown',
+						'heading'     => __( 'Filter Panel Position', 'clear-map-3' ),
+						'param_name'  => 'filter_panel_position',
+						'value'       => array(
+							__( 'Overlay on map', 'clear-map-3' ) => 'overlay',
+							__( 'Bar above map', 'clear-map-3' )  => 'above',
+						),
+						'std'         => 'overlay',
+						'description' => __( 'Overlay floats the panel on top of the map (default). Bar above map runs a full-width header above the map at every breakpoint (bypassing the mobile drawer); its dropped-down body ignores the Panel Width setting and never switches to the dark satellite theme.', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
 						'heading'     => __( 'Mobile Filter Display', 'clear-map-3' ),
 						'param_name'  => 'mobile_filters',
 						'value'       => array(
@@ -482,6 +556,65 @@ class Clear_Map3_WPBakery {
 						),
 						'std'         => 'drawer',
 						'description' => __( 'How the filter panel appears on mobile devices (768px and below).', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'textfield',
+						'heading'     => __( 'Panel Title', 'clear-map-3' ),
+						'param_name'  => 'filter_title',
+						'std'         => '',
+						'description' => __( 'Heading shown at the top of the filter panel. Default: "The Area".', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Panel Title Tag', 'clear-map-3' ),
+						'param_name'  => 'filter_title_tag',
+						'value'       => array(
+							__( 'H2 (default)', 'clear-map-3' ) => 'h2',
+							__( 'H1', 'clear-map-3' )           => 'h1',
+							__( 'H3', 'clear-map-3' )           => 'h3',
+							__( 'H4', 'clear-map-3' )           => 'h4',
+							__( 'H5', 'clear-map-3' )           => 'h5',
+							__( 'H6', 'clear-map-3' )           => 'h6',
+							__( 'Paragraph', 'clear-map-3' )    => 'p',
+							__( 'Div (no heading)', 'clear-map-3' ) => 'div',
+						),
+						'std'         => 'h2',
+						'description' => __( 'HTML tag used for the panel title, for heading-hierarchy control.', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'textfield',
+						'heading'     => __( 'Panel Width', 'clear-map-3' ),
+						'param_name'  => 'filter_panel_width',
+						'std'         => '',
+						'description' => __( 'Optional fixed width for the filter panel, any CSS length (e.g. 380px, 25%, 30vw). Empty = automatic (fit to content, 340–560px). Ignored on mobile.', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Button Width', 'clear-map-3' ),
+						'param_name'  => 'filter_button_width',
+						'value'       => array(
+							__( 'Fit to text', 'clear-map-3' ) => 'fit',
+							__( 'Full width (100%)', 'clear-map-3' ) => 'full',
+						),
+						'std'         => 'fit',
+						'description' => __( 'Category buttons hug their label, or stretch to fill their column. The category icon/dot always stays to the left of the label.', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Filter Columns', 'clear-map-3' ),
+						'param_name'  => 'filter_columns',
+						'value'       => array(
+							__( '1 Column', 'clear-map-3' )  => '1',
+							__( '2 Columns', 'clear-map-3' ) => '2',
+							__( '3 Columns', 'clear-map-3' ) => '3',
+							__( '4 Columns', 'clear-map-3' ) => '4',
+						),
+						'std'         => '2',
 						'group'       => __( 'Filter Panel', 'clear-map-3' ),
 					),
 
@@ -497,6 +630,23 @@ class Clear_Map3_WPBakery {
 							__( 'Push', 'clear-map-3' )    => 'push',
 						),
 						'std'         => 'overlay',
+						'group'       => __( 'POI Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'POI Zoom Level', 'clear-map-3' ),
+						'param_name'  => 'poi_zoom',
+						'value'       => array(
+							__( 'Street Level (18)', 'clear-map-3' )     => '18',
+							__( 'Block Level (17)', 'clear-map-3' )      => '17',
+							__( 'Buildings (16)', 'clear-map-3' )        => '16',
+							__( 'Neighborhood (15)', 'clear-map-3' )     => '15',
+							__( 'District (14)', 'clear-map-3' )         => '14',
+							__( 'City Area (13)', 'clear-map-3' )        => '13',
+							__( 'Don\'t zoom in', 'clear-map-3' )        => '0',
+						),
+						'std'         => '15',
+						'description' => __( 'How far the map zooms when a POI is opened. Never zooms out if you\'re already closer.', 'clear-map-3' ),
 						'group'       => __( 'POI Panel', 'clear-map-3' ),
 					),
 

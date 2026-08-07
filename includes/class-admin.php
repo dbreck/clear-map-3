@@ -121,22 +121,6 @@ class Clear_Map3_Admin
         register_setting('clear_map3_settings', 'clear_map3_stadia_key');
         register_setting('clear_map3_settings', 'clear_map3_google_api_key');
 
-        // Building Information.
-        register_setting('clear_map3_settings', 'clear_map3_building_icon_width');
-        register_setting('clear_map3_settings', 'clear_map3_building_icon_svg');
-        register_setting('clear_map3_settings', 'clear_map3_building_icon_png');
-        register_setting('clear_map3_settings', 'clear_map3_building_address');
-        register_setting('clear_map3_settings', 'clear_map3_building_phone');
-        register_setting('clear_map3_settings', 'clear_map3_building_email');
-        register_setting('clear_map3_settings', 'clear_map3_building_description');
-        register_setting('clear_map3_settings', 'clear_map3_building_show_tooltip', array(
-            'type'              => 'string',
-            'sanitize_callback' => function ($value) {
-                return $value ? '1' : '0';
-            },
-            'default'           => '1',
-        ));
-
         // Map Theme.
         register_setting('clear_map3_theme', 'clear_map3_theme_preset', array(
             'type'              => 'string',
@@ -627,108 +611,6 @@ class Clear_Map3_Admin
                         </div>
                     </div>
 
-                    <!-- Building Information Card -->
-                    <div class="settings-card">
-                        <div class="settings-card-header">
-                            <h2>
-                                <span class="dashicons dashicons-building"></span>
-                                Building Information
-                            </h2>
-                        </div>
-                        <div class="settings-card-body">
-                            <div class="settings-field">
-                                <label for="clear_map3_building_icon_svg">
-                                    Building Icon (SVG)
-                                    <span class="help-tip" data-tooltip="Upload an SVG icon to mark your building location on the map.">?</span>
-                                </label>
-                                <div class="input-with-button">
-                                    <input type="text" id="clear_map3_building_icon_svg" name="clear_map3_building_icon_svg"
-                                        value="<?php echo esc_attr(get_option('clear_map3_building_icon_svg', '')); ?>"
-                                        class="widefat" placeholder="URL to SVG file..." />
-                                    <button type="button" class="button" id="clear_map3_building_icon_svg_upload">
-                                        <span class="dashicons dashicons-upload"></span> Select SVG
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="settings-field">
-                                <label for="clear_map3_building_icon_png">
-                                    Building Icon (PNG)
-                                    <span class="help-tip" data-tooltip="Alternative PNG icon. For best results, use a transparent PNG with the pin tip at the bottom center.">?</span>
-                                </label>
-                                <div class="input-with-button">
-                                    <input type="text" id="clear_map3_building_icon_png" name="clear_map3_building_icon_png"
-                                        value="<?php echo esc_attr(get_option('clear_map3_building_icon_png', '')); ?>"
-                                        class="widefat" placeholder="URL to PNG file..." />
-                                    <button type="button" class="button" id="clear_map3_building_icon_png_upload">
-                                        <span class="dashicons dashicons-upload"></span> Select PNG
-                                    </button>
-                                </div>
-                            </div>
-
-                            <div class="settings-field">
-                                <label for="clear_map3_building_icon_width">
-                                    Building Icon Width
-                                    <span class="help-tip" data-tooltip="Size of the building icon on the map (e.g., 40px or 10%).">?</span>
-                                </label>
-                                <input type="text" id="clear_map3_building_icon_width" name="clear_map3_building_icon_width"
-                                    value="<?php echo esc_attr(get_option('clear_map3_building_icon_width', '40px')); ?>"
-                                    class="small-text" placeholder="40px" />
-                            </div>
-
-                            <div class="settings-field">
-                                <label for="clear_map3_building_address">
-                                    Building Address
-                                    <span class="help-tip" data-tooltip="Enter a full street address with city and state. Click 'Geocode Now' to convert to map coordinates.">?</span>
-                                </label>
-                                <div class="input-with-button">
-                                    <input type="text" id="clear_map3_building_address" name="clear_map3_building_address"
-                                        value="<?php echo esc_attr(get_option('clear_map3_building_address', '')); ?>"
-                                        class="widefat" placeholder="123 Main Street, City, State ZIP" />
-                                    <button type="button" class="button" id="geocode-building-address"
-                                        data-nonce="<?php echo wp_create_nonce('clear_map3_geocode_building'); ?>">
-                                        <span class="dashicons dashicons-location"></span> Geocode Now
-                                    </button>
-                                </div>
-                                <p class="description">Format: Street Address, City, State ZIP (e.g., 4900 Bridge Street, Tampa, FL 33611)</p>
-                            </div>
-
-                            <div class="settings-row">
-                                <div class="settings-field">
-                                    <label for="clear_map3_building_phone">Building Phone</label>
-                                    <input type="text" id="clear_map3_building_phone" name="clear_map3_building_phone"
-                                        value="<?php echo esc_attr(get_option('clear_map3_building_phone', '')); ?>"
-                                        class="widefat" placeholder="(212) 555-1234" />
-                                </div>
-
-                                <div class="settings-field">
-                                    <label for="clear_map3_building_email">Building Email</label>
-                                    <input type="email" id="clear_map3_building_email" name="clear_map3_building_email"
-                                        value="<?php echo esc_attr(get_option('clear_map3_building_email', '')); ?>"
-                                        class="widefat" placeholder="info@example.com" />
-                                </div>
-                            </div>
-
-                            <div class="settings-field">
-                                <label for="clear_map3_building_description">Building Description</label>
-                                <textarea id="clear_map3_building_description" name="clear_map3_building_description"
-                                    rows="3" class="widefat"><?php echo esc_textarea(get_option('clear_map3_building_description', '')); ?></textarea>
-                            </div>
-
-                            <div class="settings-field">
-                                <label for="clear_map3_building_show_tooltip">
-                                    <?php // Hidden field ensures an unchecked box still submits '0' (Settings API skips unchecked checkboxes). ?>
-                                    <input type="hidden" name="clear_map3_building_show_tooltip" value="0" />
-                                    <input type="checkbox" id="clear_map3_building_show_tooltip" name="clear_map3_building_show_tooltip"
-                                        value="1" <?php checked('1', get_option('clear_map3_building_show_tooltip', '1')); ?> />
-                                    Show Building Tooltip on Hover
-                                    <span class="help-tip" data-tooltip="When on, hovering the building icon shows a tooltip with the address, phone, email, and description. Turn off if you'd rather add a dedicated POI for the building. This does not hide the building icon itself.">?</span>
-                                </label>
-                                <p class="description">Uncheck to hide the hover tooltip (the building icon still shows).</p>
-                            </div>
-                        </div>
-                    </div>
-
                 </div>
 
                 <div class="settings-footer">
@@ -1168,8 +1050,9 @@ class Clear_Map3_Admin
                                 <input type="text" id="poi-name" name="name" required />
                             </div>
                             <div class="modal-field">
-                                <label for="poi-category">Category <span class="required">*</span></label>
-                                <select id="poi-category" name="category" required>
+                                <label for="poi-category">Category</label>
+                                <select id="poi-category" name="category">
+                                    <option value="_uncategorized"><?php esc_html_e('No category (always shown on map, hidden from filter list)', 'clear-map-3'); ?></option>
                                     <?php foreach ($categories as $key => $cat) : ?>
                                         <option value="<?php echo esc_attr($key); ?>"><?php echo esc_html($cat['name']); ?></option>
                                     <?php endforeach; ?>
@@ -1228,6 +1111,26 @@ class Clear_Map3_Admin
                                 <button type="button" class="button" id="poi-gallery-add-btn">
                                     <span class="dashicons dashicons-images-alt2" style="vertical-align: text-bottom;"></span> Add Images
                                 </button>
+                            </div>
+                            <div class="modal-field-row">
+                                <div class="modal-field modal-field-half">
+                                    <label>
+                                        Custom Map Icon
+                                        <span class="help-tip" data-tooltip="Overrides the marker shape for this POI. SVG/PNG/WebP from the media library.">?</span>
+                                    </label>
+                                    <div class="media-upload-field">
+                                        <input type="hidden" id="poi-icon" name="icon" value="" />
+                                        <div class="media-preview" id="poi-icon-preview">
+                                            <span class="dashicons dashicons-location no-media"></span>
+                                        </div>
+                                        <button type="button" class="button media-upload-btn" data-target="poi-icon">Select Icon</button>
+                                        <button type="button" class="button media-remove-btn" data-target="poi-icon" style="display:none;">Remove</button>
+                                    </div>
+                                </div>
+                                <div class="modal-field modal-field-half">
+                                    <label for="poi-icon-width">Icon width (px)</label>
+                                    <input type="number" id="poi-icon-width" name="icon_width" min="12" max="120" placeholder="32" />
+                                </div>
                             </div>
                         </div>
 

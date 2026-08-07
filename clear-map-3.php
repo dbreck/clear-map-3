@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Clear Map 3
  * Description: Interactive 3D/satellite map with POI filtering, category management, and a detail panel. Import locations and boundary shapes via KML/KMZ, geocode addresses, and display on customizable Mapbox maps.
- * Version: 3.0.1
+ * Version: 3.1.0
  * Author: Danny Breckenridge
  * Plugin URI: https://github.com/dbreck/clear-map-3
  * License: GPL v2 or later
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('CLEAR_MAP3_VERSION', '3.0.1');
+define('CLEAR_MAP3_VERSION', '3.1.0');
 define('CLEAR_MAP3_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CLEAR_MAP3_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -37,8 +37,6 @@ class ClearMap3 {
         add_action('wp_ajax_clear_map3_import_kml_pois', array($this, 'handle_kml_import'));
         add_action('wp_ajax_clear_map3_save_imported_pois', array($this, 'save_imported_pois'));
         add_action('wp_ajax_clear_map3_run_geocoding', array($this, 'run_manual_geocoding'));
-        add_action('wp_ajax_clear_map3_geocode_building', array($this, 'ajax_geocode_building'));
-        add_action('update_option_clear_map3_building_address', array($this, 'geocode_building_address'), 10, 2);
 
         // POI management AJAX endpoints.
         add_action('wp_ajax_clear_map3_get_poi', array($this, 'ajax_get_poi'));
@@ -496,29 +494,10 @@ class ClearMap3 {
         flush_rewrite_rules();
     }
 
-    public function geocode_building_address($old_value, $new_value) {
-        // Only geocode if address actually changed and is not empty
-        if ($old_value === $new_value || empty($new_value)) {
-            return;
-        }
-
-        $api_handler = new Clear_Map3_API_Handler();
-        $result = $api_handler->geocode_address($new_value, 'Building Address');
-
-        if ($result && !isset($result['error'])) {
-            update_option('clear_map3_building_lat', $result['lat']);
-            update_option('clear_map3_building_lng', $result['lng']);
-            error_log('Clear Map: Building address geocoded successfully: ' . $result['lat'] . ', ' . $result['lng']);
-        } else {
-            error_log('Clear Map: Failed to geocode building address: ' . ($result['message'] ?? 'Unknown error'));
-        }
-    }
-
     private function create_default_data() {
         // Set default options
         add_option('clear_map3_mapbox_token', '');
         add_option('clear_map3_google_api_key', '');
-        add_option('clear_map3_building_icon_width', 40);
         add_option('clear_map3_cluster_distance', 50);
         add_option('clear_map3_cluster_min_points', 3);
         add_option('clear_map3_zoom_threshold', 15);
@@ -591,50 +570,6 @@ class ClearMap3 {
         }
     }
 
-    public function ajax_geocode_building() {
-        check_ajax_referer( 'clear_map3_geocode_building', 'nonce' );
-
-        if ( ! current_user_can( 'manage_options' ) ) {
-            wp_send_json_error( 'Unauthorized' );
-        }
-
-        // Get address from POST data (current input value) or fall back to saved option.
-        $address = isset( $_POST['address'] ) ? sanitize_text_field( wp_unslash( $_POST['address'] ) ) : '';
-
-        if ( empty( $address ) ) {
-            $address = get_option( 'clear_map3_building_address', '' );
-        }
-
-        if ( empty( $address ) ) {
-            wp_send_json_error( 'No building address found. Please enter an address and save settings first.' );
-        }
-
-        // Also save the address to the option so it persists.
-        update_option( 'clear_map3_building_address', $address );
-
-        $api_handler = new Clear_Map3_API_Handler();
-        $result      = $api_handler->geocode_address( $address, 'Building Address' );
-
-        if ( $result && ! isset( $result['error'] ) ) {
-            update_option( 'clear_map3_building_lat', $result['lat'] );
-            update_option( 'clear_map3_building_lng', $result['lng'] );
-
-            $this->log_activity( 'Building address geocoded: ' . $address );
-
-            wp_send_json_success(
-                array(
-                    'message' => 'Building address geocoded successfully!',
-                    'lat'     => $result['lat'],
-                    'lng'     => $result['lng'],
-                    'address' => isset( $result['formatted_address'] ) ? $result['formatted_address'] : $address,
-                )
-            );
-        } else {
-            $error_message = isset( $result['message'] ) ? $result['message'] : 'Unknown error';
-            wp_send_json_error( 'Geocoding failed: ' . $error_message );
-        }
-    }
-
     /**
      * AJAX: Get single POI data.
      */
@@ -688,6 +623,15 @@ class ClearMap3 {
         $new_category = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
         $is_new       = isset( $_POST['is_new'] ) && 'true' === $_POST['is_new'];
 
+        // Custom map icon: width only means anything when an icon URL is set.
+        $icon = isset( $_POST['icon'] ) ? esc_url_raw( wp_unslash( $_POST['icon'] ) ) : '';
+        if ( '' !== $icon ) {
+            $icon_width_raw = isset( $_POST['icon_width'] ) ? intval( $_POST['icon_width'] ) : 0;
+            $icon_width     = $icon_width_raw > 0 ? max( 12, min( 120, $icon_width_raw ) ) : 32;
+        } else {
+            $icon_width = '';
+        }
+
         // Sanitize POI data.
         $poi_data = array(
             'name'               => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
@@ -696,6 +640,8 @@ class ClearMap3 {
             'website'            => isset( $_POST['website'] ) ? esc_url_raw( wp_unslash( $_POST['website'] ) ) : '',
             'photo'              => isset( $_POST['photo'] ) ? esc_url_raw( wp_unslash( $_POST['photo'] ) ) : '',
             'logo'               => isset( $_POST['logo'] ) ? esc_url_raw( wp_unslash( $_POST['logo'] ) ) : '',
+            'icon'               => $icon,
+            'icon_width'         => $icon_width,
             'lat'                => isset( $_POST['lat'] ) ? floatval( $_POST['lat'] ) : '',
             'lng'                => isset( $_POST['lng'] ) ? floatval( $_POST['lng'] ) : '',
             'coordinate_source'  => isset( $_POST['coordinate_source'] ) ? sanitize_text_field( wp_unslash( $_POST['coordinate_source'] ) ) : '',
@@ -712,15 +658,19 @@ class ClearMap3 {
             wp_send_json_error( 'POI name is required' );
         }
 
+        // A POI may have no category: it's stored under the reserved
+        // '_uncategorized' bucket (generated category keys can never start
+        // with an underscore, so this can't collide). Uncategorized POIs
+        // always render on the map and never appear in the filter panel.
         if ( empty( $new_category ) ) {
-            wp_send_json_error( 'Category is required' );
+            $new_category = '_uncategorized';
         }
 
         $pois       = get_option( 'clear_map3_pois', array() );
         $categories = get_option( 'clear_map3_categories', array() );
 
-        // Verify category exists.
-        if ( ! isset( $categories[ $new_category ] ) ) {
+        // Verify category exists (the reserved bucket is always valid).
+        if ( '_uncategorized' !== $new_category && ! isset( $categories[ $new_category ] ) ) {
             wp_send_json_error( 'Invalid category' );
         }
 
@@ -745,7 +695,7 @@ class ClearMap3 {
             // Add new POI.
             $pois[ $new_category ][] = $poi_data;
             $new_index               = count( $pois[ $new_category ] ) - 1;
-            $this->log_activity( 'POI added: ' . $poi_data['name'] . ' to ' . $categories[ $new_category ]['name'] );
+            $this->log_activity( 'POI added: ' . $poi_data['name'] . ' to ' . ( $categories[ $new_category ]['name'] ?? 'No category' ) );
 
             update_option( 'clear_map3_pois', $pois );
 
@@ -787,7 +737,7 @@ class ClearMap3 {
                 $pois[ $new_category ][] = $poi_data;
                 $new_index               = count( $pois[ $new_category ] ) - 1;
 
-                $this->log_activity( 'POI moved: ' . $poi_data['name'] . ' from ' . $categories[ $old_category ]['name'] . ' to ' . $categories[ $new_category ]['name'] );
+                $this->log_activity( 'POI moved: ' . $poi_data['name'] . ' from ' . ( $categories[ $old_category ]['name'] ?? 'No category' ) . ' to ' . ( $categories[ $new_category ]['name'] ?? 'No category' ) );
 
                 update_option( 'clear_map3_pois', $pois );
 

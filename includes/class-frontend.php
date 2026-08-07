@@ -47,12 +47,14 @@ class Clear_Map3_Frontend {
 				'el_id'                     => '',
 				'el_class'                  => '',
 				'css'                       => '',
-				// Map Position.
+				// Map Home.
 				'center_on'                 => '',
 				'open_poi'                  => '',
 				'center_lat'                => '',
 				'center_lng'                => '',
 				'zoom'                      => '',
+				'show_home_button'          => '',
+				'home_button_position'      => '',
 				// Map Display.
 				'cluster_distance'          => '',
 				'cluster_min_points'        => '',
@@ -63,13 +65,22 @@ class Clear_Map3_Frontend {
 				'pitch_angle'               => '',
 				'satellite_default'         => '',
 				'show_map_options'          => '',
+				'map_options_open_default'  => '',
+				'poi_marker'                => '',
 				// Filter Panel.
 				'show_filters'              => '',
 				'filters_bg_color'          => '',
 				'frosted_glass'             => '',
+				'filter_panel_position'     => '',
 				'mobile_filters'            => '',
+				'filter_columns'            => '',
+				'filter_title'              => '',
+				'filter_title_tag'          => '',
+				'filter_panel_width'        => '',
+				'filter_button_width'       => '',
 				// POI Panel.
 				'poi_panel_mode'            => '',
+				'poi_zoom'                  => '',
 			),
 			$atts
 		);

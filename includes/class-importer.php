@@ -32,16 +32,6 @@ class Clear_Map3_Importer {
 		'clear_map_mapbox_style'          => 'clear_map3_mapbox_style',
 		'clear_map_stadia_key'            => 'clear_map3_stadia_key',
 		'clear_map_google_api_key'        => 'clear_map3_google_api_key',
-		'clear_map_building_address'      => 'clear_map3_building_address',
-		'clear_map_building_lat'          => 'clear_map3_building_lat',
-		'clear_map_building_lng'          => 'clear_map3_building_lng',
-		'clear_map_building_phone'        => 'clear_map3_building_phone',
-		'clear_map_building_email'        => 'clear_map3_building_email',
-		'clear_map_building_description'  => 'clear_map3_building_description',
-		'clear_map_building_icon_width'   => 'clear_map3_building_icon_width',
-		'clear_map_building_icon_svg'     => 'clear_map3_building_icon_svg',
-		'clear_map_building_icon_png'     => 'clear_map3_building_icon_png',
-		'clear_map_building_show_tooltip' => 'clear_map3_building_show_tooltip',
 		'clear_map_show_subway_lines'     => 'clear_map3_show_subway_lines',
 		'clear_map_cluster_distance'      => 'clear_map3_cluster_distance',
 		'clear_map_cluster_min_points'    => 'clear_map3_cluster_min_points',
@@ -125,7 +115,7 @@ class Clear_Map3_Importer {
 						<li><strong><?php echo esc_html( $shape_count ); ?></strong> boundary shapes</li>
 					</ul>
 					<p class="field-description" style="color: #b32d2e;">
-						<strong>Warning:</strong> Importing will replace any existing Clear Map 3 categories, POIs, boundary shapes, and API/building settings. This never modifies the original Clear Map plugin's data.
+						<strong>Warning:</strong> Importing will replace any existing Clear Map 3 categories, POIs, boundary shapes, and API settings. This never modifies the original Clear Map plugin's data.
 					</p>
 					<button type="button" class="button button-secondary" id="cm3-import-v2-btn"
 						data-nonce="<?php echo esc_attr( $nonce ); ?>"
