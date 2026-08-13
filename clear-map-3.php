@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Clear Map 3
  * Description: Interactive 3D/satellite map with POI filtering, category management, and a detail panel. Import locations and boundary shapes via KML/KMZ, geocode addresses, and display on customizable Mapbox maps.
- * Version: 3.1.0
+ * Version: 3.1.1
  * Author: Danny Breckenridge
  * Plugin URI: https://github.com/dbreck/clear-map-3
  * License: GPL v2 or later
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('CLEAR_MAP3_VERSION', '3.1.0');
+define('CLEAR_MAP3_VERSION', '3.1.1');
 define('CLEAR_MAP3_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CLEAR_MAP3_PLUGIN_PATH', plugin_dir_path(__FILE__));
 

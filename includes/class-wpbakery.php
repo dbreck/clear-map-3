@@ -234,7 +234,7 @@ class Clear_Map3_WPBakery {
 
 		vc_map(
 			array(
-				'name'        => __( 'Clear Map', 'clear-map-3' ),
+				'name'        => __( 'Clear Map 3', 'clear-map-3' ),
 				'base'        => 'clear_map3',
 				'description' => __( 'Interactive map with POI filtering', 'clear-map-3' ),
 				'category'    => __( 'Content', 'clear-map-3' ),
