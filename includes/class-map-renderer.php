@@ -213,6 +213,7 @@ class Clear_Map3_Renderer {
 		$show_uncategorized  = $this->get_setting( $atts, 'show_uncategorized', '', 'yes' );
 		$enable_3d           = $this->get_setting( $atts, 'enable_3d', '', 'yes' );
 		$pitch_angle         = $this->get_setting( $atts, 'pitch_angle', '', 50 );
+		$buildings_3d_geojson = esc_url_raw( $this->get_setting( $atts, 'buildings_3d_geojson', '', '' ) );
 		$satellite_default   = $this->get_setting( $atts, 'satellite_default', '', 'no' );
 		$show_map_options    = $this->get_setting( $atts, 'show_map_options', '', 'yes' );
 		$map_options_open_default = $this->get_setting( $atts, 'map_options_open_default', '', 'yes' );
@@ -309,6 +310,7 @@ class Clear_Map3_Renderer {
 			// 3D / satellite / map options settings for JS.
 			'enable3d'            => $enable_3d,
 			'pitchAngle'          => $pitch_angle,
+			'buildings3dGeojson'  => $buildings_3d_geojson,
 			'satelliteDefault'    => $satellite_default,
 			'showMapOptions'      => $show_map_options,
 			'mapOptionsOpenDefault' => $map_options_open_default,

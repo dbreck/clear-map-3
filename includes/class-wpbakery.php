@@ -454,6 +454,18 @@ class Clear_Map3_WPBakery {
 						'group'       => __( 'Map Display', 'clear-map-3' ),
 					),
 					array(
+						'type'        => 'textfield',
+						'heading'     => __( 'Low-Zoom 3D Buildings GeoJSON URL', 'clear-map-3' ),
+						'param_name'  => 'buildings_3d_geojson',
+						'value'       => '',
+						'dependency'  => array(
+							'element' => 'enable_3d',
+							'value'   => array( 'yes' ),
+						),
+						'description' => __( 'URL of a building-footprints GeoJSON (features with a "height" property, meters). Mapbox tiles have almost no building data below zoom 15, so this fills zooms ~12.5-15 with extruded buildings and hands off to the style\'s own building-3d layer at 15+. Leave empty to disable.', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
+					array(
 						'type'        => 'dropdown',
 						'heading'     => __( 'Satellite View by Default', 'clear-map-3' ),
 						'param_name'  => 'satellite_default',

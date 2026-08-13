@@ -344,6 +344,7 @@ class ClearMap3 {
     // Fires on the initial style parse and again after any future setStyle()
     this.map.on("style.load", () => {
       this.applyMapTheme()
+      this.addLowZoomBuildings()
       // Runtime images (addImage) don't survive setStyle() — rebake them so
       // POIs don't silently vanish after a future style swap. Skipped on the
       // very first style.load, which fires before "load" (marker images
@@ -542,6 +543,68 @@ class ClearMap3 {
         paint: {},
       },
       firstSymbolId
+    )
+  }
+
+  /**
+   * Low-zoom 3D buildings from a site-provided GeoJSON (buildings_3d_geojson
+   * setting). Mapbox's composite tiles carry almost no building footprints
+   * below z15, so a style with a native `building-3d` extrusion layer still
+   * looks flat at z14 — this second extrusion source fills z12.5–15 and
+   * hands off to the style's own layer at 15+. Called from style.load so it
+   * self-heals after any future setStyle() (runtime sources/layers don't
+   * survive a style swap). No-op unless both enable3d and the URL are set.
+   */
+  addLowZoomBuildings() {
+    const url = this.data.buildings3dGeojson
+    if (!url || !this.data.enable3d) return
+
+    if (!this.map.getSource("cm3-buildings-lowzoom")) {
+      this.map.addSource("cm3-buildings-lowzoom", { type: "geojson", data: url })
+    }
+    if (this.map.getLayer("cm3-buildings-lowzoom")) return
+
+    // Insert directly above the style's native building-3d layer when it
+    // exists (same slot in the stack, so the z15 handoff has no draw-order
+    // jump); otherwise below the first symbol layer so labels stay on top.
+    // Standard-based styles hide their layers from getStyle() — degrade to
+    // "on top" rather than failing.
+    let beforeId
+    try {
+      const layers = this.map.getStyle().layers || []
+      const nativeIdx = layers.findIndex((l) => l.id === "building-3d")
+      beforeId = nativeIdx !== -1 ? layers[nativeIdx + 1]?.id : layers.find((l) => l.type === "symbol")?.id
+    } catch (e) {
+      beforeId = undefined
+    }
+
+    this.map.addLayer(
+      {
+        id: "cm3-buildings-lowzoom",
+        type: "fill-extrusion",
+        source: "cm3-buildings-lowzoom",
+        minzoom: 12.5,
+        maxzoom: 15, // native building-3d takes over at 15+
+        paint: {
+          "fill-extrusion-color": "#e8e4dc",
+          // Heights exaggerated 3.5x at low zoom (untagged OSM buildings default to
+          // ~4.5m, invisible at z13-14 camera distance), tapering to true height by
+          // z15 so the handoff to the style's native building-3d has no size jump.
+          "fill-extrusion-height": [
+            "interpolate",
+            ["linear"],
+            ["zoom"],
+            12.5,
+            0,
+            13.2,
+            ["*", ["get", "height"], 3.5],
+            15,
+            ["get", "height"],
+          ],
+          "fill-extrusion-opacity": 0.85,
+        },
+      },
+      beforeId
     )
   }
 

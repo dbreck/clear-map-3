@@ -132,6 +132,17 @@ never inside a category accordion (so it never duplicates), works for uncategori
 flag — the generic `.cm3-poi-row` hover/click bindings in `setupFilterListeners()` pick it up, and `.cm3-poi-row`
 CSS (incl. frosted/on-dark variants) is deliberately not scoped under `.cm3-poi-list`.
 
+**Low-zoom 3D buildings (`buildings_3d_geojson`, Map Display group, dependent on `enable_3d`)** — Mapbox
+composite tiles carry almost no building footprints below z15, so 3D maps look flat at z13–14 even when the style
+has a native `building-3d` fill-extrusion layer. The setting takes a URL to a site-provided GeoJSON of building
+footprints (each feature: a `height` property in meters); `addLowZoomBuildings()` in `map.js` injects it as the
+`cm3-buildings-lowzoom` source + fill-extrusion layer (minzoom 12.5, maxzoom 15 — the style's own `building-3d`
+takes over at 15+), inserted directly above `building-3d` when present, else below the first symbol layer. It's
+called from the **`style.load`** handler so it self-heals after any future `setStyle()`. The `cm3-` layer id keeps
+the theme engine from repainting it. SPCC's data file (OSM footprints for St Pete, built in the
+`clear-map-3-style-lab` folder — read-only reference) is served from that site's
+`wp-content/uploads/clear-map/buildings-spcc.geojson`.
+
 **Mobile map gestures** — the map is constructed with `cooperativeGestures: <mobile breakpoint>` (one finger
 scrolls the page, two pan the map), the touch counterpart of the always-on `scrollZoom: false`.
 

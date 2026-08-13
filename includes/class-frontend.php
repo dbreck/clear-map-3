@@ -64,6 +64,7 @@ class Clear_Map3_Frontend {
 				'show_uncategorized'        => '',
 				'enable_3d'                 => '',
 				'pitch_angle'               => '',
+				'buildings_3d_geojson'      => '',
 				'satellite_default'         => '',
 				'show_map_options'          => '',
 				'map_options_open_default'  => '',
