@@ -90,6 +90,51 @@ stack, added *before* `NavigationControl` so it sits at the top of the column.
   or the frosted background silently wins and white label text lands on transparent glass.
 - The `frosted_glass` = `buttons` setting styles **both** category chips *and* POI rows — POI rows are buttons too.
 
+**Map Options open state** — the popover auto-opens on load only when `map_options_open_default` = yes (WPBakery,
+dependent on `show_map_options=yes`; JS `mapOptionsOpenDefault`). `wp_localize_script` string-casts top-level
+scalars (`true`→`"1"`, `false`→`""`) — JS boolean flags from `$map_data` must be truthiness-checked, never `=== true`.
+
+**Filter Panel Position (`filter_panel_position`: `overlay` | `above`)** — `above` renders the panel as a full-width
+bar in normal flow above the map at EVERY breakpoint (`cm3-pos-above` container class, flex-column container, panel
+emitted before `.cm3-stage` via the `$panel_html` nested output buffer in the renderer). The body drops absolutely
+over the map (`top:100%`, `background: inherit`), starts collapsed (server-side `collapsed` + `aria-expanded=false`),
+and collapses on POI click via a gated hook at the top of `openDetailPanel()`. Above mode bypasses the mobile drawer
+machinery and disables `cm3-on-dark` entirely; `filter_panel_width` is ignored. JS: `isAboveMode()`,
+`setFilterCollapsed()`; `getFilterPanelPadding()` has an above branch (top inset, capped at 40% of map height).
+
+**Mobile bottom sheet containment** — `.cm3-map-region` carries `overflow: clip` at ≤768 and the drawer's
+`max-height` is `min(70vh, calc(100% - 20px))`, so the translate-based sheet can never paint over page content
+below the map. Don't remove the clip or revert the max-height.
+
+**Mobile chip columns** — the renderer inlines BOTH `--cm3-chip-cols` and `--cm3-chip-cols-mobile`
+(= `min(filter_columns, 2)`); the ≤480 rules use the mobile property for both `.cm3-chip-grid` and
+`.cm3-chips-full`. CSS `repeat()` cannot take `min()` as a count — the clamp must stay in PHP.
+
+**POI detail sheet is modal on mobile** — `openDetailPanel()` shows `.cm3-detail-backdrop` (z 1190) and locks page
+scroll via `html.cm3-scroll-lock`; `closeDetailPanel()` always undoes both. **The backdrop MUST remain a sibling of
+`.cm3-detail-panel` (inserted before it), never a `<body>` child** — Salient's `.container-wrap` (z:11) creates a
+stacking context that traps the sheet's z-index, so a root-level backdrop would paint over the sheet and block its
+own close button. The site header intentionally stays above the backdrop. The carousel expand button lives at the
+image's **bottom-right** (close X owns top-right, count badge bottom-left).
+
+**Uncategorized POIs (`_uncategorized` bucket)** — POIs saved with no category live under the reserved
+`clear_map3_pois['_uncategorized']` key (generated category keys can never start with an underscore). They never
+appear in the filter panel and can't be toggled; whether they render on the map is per-instance via the WPBakery
+`show_uncategorized` setting (Map Display group, default `yes`; JS `showUncategorized`, truthiness-checked). The
+"Center On" Home POI always renders regardless of this setting — including in `getAllPoiCoords()` fit-all bounds,
+which otherwise skips hidden uncategorized POIs. Gotcha fixed in v3.1.1+: the Home POI is excluded from the
+clustered `pois` source, so `setupPoisSource()`'s zero-features early-return must still call `addHomePoiLayer()` +
+`setupMapInteractions()` — otherwise a map whose only POI is the Home POI renders nothing.
+
+**Home POI in the filter panel (`show_home_in_filters`, Filter Panel group, default `no`)** — when yes, the
+renderer emits the Center On POI as a pinned `.cm3-poi-row.cm3-home-row` above the chip grid: always visible,
+never inside a category accordion (so it never duplicates), works for uncategorized Home POIs. It needs no JS
+flag — the generic `.cm3-poi-row` hover/click bindings in `setupFilterListeners()` pick it up, and `.cm3-poi-row`
+CSS (incl. frosted/on-dark variants) is deliberately not scoped under `.cm3-poi-list`.
+
+**Mobile map gestures** — the map is constructed with `cooperativeGestures: <mobile breakpoint>` (one finger
+scrolls the page, two pan the map), the touch counterpart of the always-on `scrollZoom: false`.
+
 **Map theme engine (`applyMapTheme()` / `resolveTheme()` in `map.js`)** — global "Map Theme" settings
 (`clear_map3_theme_*` options, dedicated **Map Theme** admin page using its own `clear_map3_theme` settings
 group — they must never be re-registered into `clear_map3_settings`, or saving the Settings page would null
@@ -137,7 +182,7 @@ original Clear Map plugin and want to seed Clear Map 3 from it.
 
 Standard GitHub-releases-based updater, configured for `dbreck/clear-map-3`:
 
-- Compares `CLEAR_MAP3_VERSION` (plugin header `Version`, currently `3.0.0-dev`) against the latest GitHub release
+- Compares `CLEAR_MAP3_VERSION` (plugin header `Version`, currently `3.1.0`) against the latest GitHub release
   tag via `version_compare()`. PHP's `version_compare()` treats a `-dev` suffix as a pre-release, so
   `version_compare('3.0.0', '3.0.0-dev', '>')` is `true` — a real `3.0.0` release correctly outranks the dev build.
   This is expected and fine; no special-casing needed.
@@ -187,5 +232,6 @@ Standard GitHub-releases-based updater, configured for `dbreck/clear-map-3`:
 
 ## End of Context
 
-**Current Version**: 3.0.0-dev
-**Current Status**: In development (fork scaffold + tooling in place; frontend/admin feature branches in progress)
+**Current Version**: 3.2.0
+**Current Status**: Released (v3.2.0, 2026-08-13) and live on BTI Partners. Mobile filter panel is hidden on that
+site (`mobile_filters=hidden`) pending a dedicated mobile filter UX round.

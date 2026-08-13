@@ -61,6 +61,7 @@ class Clear_Map3_Frontend {
 				'zoom_threshold'            => '',
 				'show_subway_lines'         => '',
 				'show_boundaries'           => '',
+				'show_uncategorized'        => '',
 				'enable_3d'                 => '',
 				'pitch_angle'               => '',
 				'satellite_default'         => '',
@@ -69,6 +70,7 @@ class Clear_Map3_Frontend {
 				'poi_marker'                => '',
 				// Filter Panel.
 				'show_filters'              => '',
+				'show_home_in_filters'      => '',
 				'filters_bg_color'          => '',
 				'frosted_glass'             => '',
 				'filter_panel_position'     => '',

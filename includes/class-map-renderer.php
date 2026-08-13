@@ -210,6 +210,7 @@ class Clear_Map3_Renderer {
 		$zoom_threshold      = $this->get_setting( $atts, 'zoom_threshold', '', 15 );
 		$show_subway_lines   = $this->get_setting( $atts, 'show_subway_lines', '', 0 );
 		$show_boundaries     = $this->get_setting( $atts, 'show_boundaries', '', 1 );
+		$show_uncategorized  = $this->get_setting( $atts, 'show_uncategorized', '', 'yes' );
 		$enable_3d           = $this->get_setting( $atts, 'enable_3d', '', 'yes' );
 		$pitch_angle         = $this->get_setting( $atts, 'pitch_angle', '', 50 );
 		$satellite_default   = $this->get_setting( $atts, 'satellite_default', '', 'no' );
@@ -232,6 +233,9 @@ class Clear_Map3_Renderer {
 
 		// Filter panel position (WPBakery only, no global fallback).
 		$filter_panel_position_raw = $this->get_setting( $atts, 'filter_panel_position', '', 'overlay' );
+
+		// Pinned Home POI row in the filter panel (WPBakery only).
+		$show_home_in_filters = 'yes' === $this->get_setting( $atts, 'show_home_in_filters', '', 'no' );
 
 		// Filter panel title / sizing (WPBakery only).
 		$filter_title         = $this->get_setting( $atts, 'filter_title', '', '' );
@@ -270,6 +274,7 @@ class Clear_Map3_Renderer {
 		// Convert string values to proper types for boolean comparisons (desktop values for backward compat).
 		$show_subway_lines    = 1 === (int) $show_subway_lines;
 		$show_boundaries      = 1 === (int) $show_boundaries;
+		$show_uncategorized   = 'yes' === $show_uncategorized;
 		$enable_3d            = 'yes' === $enable_3d;
 		$pitch_angle          = max( 0, min( 85, floatval( $pitch_angle ) ) );
 		$satellite_default    = 'yes' === $satellite_default;
@@ -299,6 +304,7 @@ class Clear_Map3_Renderer {
 			'showSubwayLines'     => $show_subway_lines,
 			'subwayDataUrl'       => CLEAR_MAP3_PLUGIN_URL . 'assets/data/nyc-subway-lines.geojson',
 			'showBoundaries'      => $show_boundaries,
+			'showUncategorized'   => $show_uncategorized,
 			'shapes'              => $show_boundaries ? $this->get_shapes_geojson() : null,
 			// 3D / satellite / map options settings for JS.
 			'enable3d'            => $enable_3d,
@@ -453,6 +459,35 @@ class Clear_Map3_Renderer {
 								</label>
 							</div>
 						</div>
+					<?php endif; ?>
+
+					<?php
+					// Pinned Home POI row: lists the "Center On" POI as an always-visible
+					// row above the category chips. The Home POI stays out of the
+					// per-category accordion lists either way, so it never duplicates.
+					if ( $show_home_in_filters && $home_poi_id ) :
+						list( $home_cat_key, $home_poi_index ) = explode( '|', $center_on );
+						$home_poi_index = intval( $home_poi_index );
+						$home_poi       = isset( $pois[ $home_cat_key ][ $home_poi_index ] ) ? $pois[ $home_cat_key ][ $home_poi_index ] : null;
+						if ( $home_poi ) :
+							$home_color       = isset( $categories[ $home_cat_key ]['color'] ) ? $categories[ $home_cat_key ]['color'] : '#888888';
+							$home_thumb       = ! empty( $home_poi['photo'] ) ? $home_poi['photo'] : ( ! empty( $home_poi['logo'] ) ? $home_poi['logo'] : '' );
+							$home_thumb_class = 'cm3-poi-thumb' . ( $home_thumb ? '' : ' cm3-poi-thumb--empty' );
+							?>
+							<button class="cm3-poi-row cm3-home-row" type="button" data-poi="<?php echo esc_attr( $home_poi_id ); ?>">
+								<span class="<?php echo esc_attr( $home_thumb_class ); ?>" style="--thumb-color: <?php echo esc_attr( $home_color ); ?>;">
+									<?php if ( $home_thumb ) : ?>
+										<img src="<?php echo esc_url( $home_thumb ); ?>" alt="" loading="lazy" />
+									<?php endif; ?>
+								</span>
+								<span class="cm3-poi-text">
+									<span class="cm3-poi-name"><?php echo esc_html( $home_poi['name'] ); ?></span>
+									<?php if ( ! empty( $home_poi['address'] ) ) : ?>
+										<span class="cm3-poi-address"><?php echo esc_html( $home_poi['address'] ); ?></span>
+									<?php endif; ?>
+								</span>
+							</button>
+						<?php endif; ?>
 					<?php endif; ?>
 
 					<?php

@@ -422,6 +422,18 @@ class Clear_Map3_WPBakery {
 					),
 					array(
 						'type'        => 'dropdown',
+						'heading'     => __( 'Show Uncategorized POIs', 'clear-map-3' ),
+						'param_name'  => 'show_uncategorized',
+						'value'       => array(
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+							__( 'No', 'clear-map-3' )  => 'no',
+						),
+						'std'         => 'yes',
+						'description' => __( 'Display POIs that have no category. The "Center On" POI always shows regardless.', 'clear-map-3' ),
+						'group'       => __( 'Map Display', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
 						'heading'     => __( '3D Map View', 'clear-map-3' ),
 						'param_name'  => 'enable_3d',
 						'value'       => array(
@@ -510,6 +522,18 @@ class Clear_Map3_WPBakery {
 						),
 						'std'         => '1',
 						'description' => __( 'Show or hide the filter panel. Use device icons to set per breakpoint.', 'clear-map-3' ),
+						'group'       => __( 'Filter Panel', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
+						'heading'     => __( 'Show Home POI in Panel', 'clear-map-3' ),
+						'param_name'  => 'show_home_in_filters',
+						'value'       => array(
+							__( 'No', 'clear-map-3' )  => 'no',
+							__( 'Yes', 'clear-map-3' ) => 'yes',
+						),
+						'std'         => 'no',
+						'description' => __( 'List the "Center On" POI as an always-visible row at the top of the filter panel.', 'clear-map-3' ),
 						'group'       => __( 'Filter Panel', 'clear-map-3' ),
 					),
 					array(

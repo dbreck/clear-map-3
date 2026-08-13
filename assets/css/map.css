@@ -262,6 +262,12 @@
     color: #fff;
 }
 
+/* Pinned Home POI row (show_home_in_filters) — sits above the chip grid,
+   always visible, never part of a category accordion. */
+.cm3-home-row {
+    margin-bottom: 6px;
+}
+
 /* POI list accordion (one per category, opened by its chip) */
 .cm3-poi-list {
     height: 0;

@@ -783,11 +783,13 @@ class ClearMap3 {
   setupPoisSource() {
     const geojsonData = this.poisToGeoJSON()
 
-    // Check if we have any POIs to display
+    // The Home POI is excluded from this clustered source (it has its own
+    // layer), so "no features" can still mean "one Home POI to draw" — a map
+    // whose only POI is the center_on POI must not bail before rendering it.
     if (!geojsonData.features || geojsonData.features.length === 0) {
-      console.log("Clear Map: No POIs to display")
-      console.log("POI data:", this.data.pois)
-      console.log("Categories:", this.data.categories)
+      console.log("Clear Map: No clusterable POIs to display")
+      this.addHomePoiLayer()
+      this.setupMapInteractions()
       return
     }
 
@@ -1012,9 +1014,12 @@ class ClearMap3 {
 
     Object.keys(this.data.pois).forEach((category) => {
       // Uncategorized POIs (the reserved "_uncategorized" bucket) have no
-      // chip, so they can never be toggled — they always render on the map
-      // regardless of the active category/POI selection.
+      // chip, so they can never be toggled — they render whenever the
+      // instance's show_uncategorized setting allows, regardless of the
+      // active category/POI selection. (showUncategorized arrives via
+      // wp_localize_script, so it's "1"/"" — truthiness check only.)
       const isUncategorized = category === "_uncategorized"
+      if (isUncategorized && !this.data.showUncategorized) return
       if (!isUncategorized && !this.activeCategories.has(category)) return
 
       const categoryPois = this.data.pois[category]
@@ -1457,7 +1462,11 @@ class ClearMap3 {
     Object.keys(this.data.pois || {}).forEach((catKey) => {
       const pois = this.data.pois[catKey]
       if (!Array.isArray(pois)) return
-      pois.forEach((poi) => {
+      const hiddenBucket = catKey === "_uncategorized" && !this.data.showUncategorized
+      pois.forEach((poi, idx) => {
+        // Hidden uncategorized POIs shouldn't stretch the fit-all camera —
+        // but the Home POI always renders, so it always counts.
+        if (hiddenBucket && `${catKey}-${idx}` !== this.data.homePoiId) return
         if (!poi || poi.lat === false || poi.lng === false || !poi.lat || !poi.lng) return
         const lat = parseFloat(poi.lat)
         const lng = parseFloat(poi.lng)
