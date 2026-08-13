@@ -341,6 +341,18 @@ class Clear_Map3_WPBakery {
 					),
 					array(
 						'type'        => 'dropdown',
+						'heading'     => __( 'Coordinate Helper', 'clear-map-3' ),
+						'param_name'  => 'coord_helper',
+						'value'       => array(
+							__( 'Off', 'clear-map-3' ) => 'no',
+							__( 'On', 'clear-map-3' )  => 'yes',
+						),
+						'std'         => 'no',
+						'description' => __( 'Dev aid: whenever you stop panning/zooming the map, log ready-to-paste center_lat / center_lng / zoom values to the browser console. Turn off for production.', 'clear-map-3' ),
+						'group'       => __( 'Map Home', 'clear-map-3' ),
+					),
+					array(
+						'type'        => 'dropdown',
 						'heading'     => __( 'Show Home Button', 'clear-map-3' ),
 						'param_name'  => 'show_home_button',
 						'value'       => array(

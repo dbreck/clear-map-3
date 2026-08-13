@@ -53,6 +53,7 @@ class Clear_Map3_Frontend {
 				'center_lat'                => '',
 				'center_lng'                => '',
 				'zoom'                      => '',
+				'coord_helper'              => '',
 				'show_home_button'          => '',
 				'home_button_position'      => '',
 				// Map Display.

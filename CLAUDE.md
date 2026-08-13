@@ -243,6 +243,6 @@ Standard GitHub-releases-based updater, configured for `dbreck/clear-map-3`:
 
 ## End of Context
 
-**Current Version**: 3.2.0
-**Current Status**: Released (v3.2.0, 2026-08-13) and live on BTI Partners. Mobile filter panel is hidden on that
+**Current Version**: 3.3.0
+**Current Status**: Released (v3.3.0, 2026-08-13) and live on BTI Partners. Mobile filter panel is hidden on that
 site (`mobile_filters=hidden`) pending a dedicated mobile filter UX round.

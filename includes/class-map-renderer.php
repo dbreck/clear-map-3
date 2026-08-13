@@ -203,6 +203,7 @@ class Clear_Map3_Renderer {
 		}
 
 		$open_poi            = $this->get_setting( $atts, 'open_poi', '', '' );
+		$coord_helper        = 'yes' === $this->get_setting( $atts, 'coord_helper', '', 'no' );
 		$zoom                = $this->get_setting( $atts, 'zoom', '', 14 );
 		// Display settings (WPBakery only, no global fallback).
 		$cluster_distance    = $this->get_setting( $atts, 'cluster_distance', '', 50 );
@@ -296,6 +297,7 @@ class Clear_Map3_Renderer {
 			'centerLng'           => floatval( $center_lng ),
 			'zoom'                => ( 'fit' === $zoom ) ? 'fit' : intval( $zoom ),
 			'openPoi'             => $open_poi,
+			'coordHelper'         => $coord_helper,
 			'homePoiId'           => $home_poi_id,
 			'categories'          => $categories,
 			'pois'                => $pois,

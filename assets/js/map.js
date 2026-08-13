@@ -374,6 +374,20 @@ class ClearMap3 {
       this.updateSubwayLabelsVisibility()
     })
 
+    // Coordinate helper (coord_helper setting): after every pan/zoom, log the
+    // current view as ready-to-paste WPBakery element attributes. Dev aid
+    // only — the setting ships off by default.
+    if (this.data.coordHelper) {
+      this.map.on("moveend", () => {
+        const c = this.map.getCenter()
+        const zoom = Math.round(this.map.getZoom() * 10) / 10
+        console.log(
+          `Clear Map coords: center_lat="${c.lat.toFixed(6)}" center_lng="${c.lng.toFixed(6)}" zoom="${zoom}"` +
+            ` (pitch ${Math.round(this.map.getPitch())}°)`
+        )
+      })
+    }
+
     // Backstop: a POI can never silently vanish because its icon image isn't
     // registered yet (e.g. a race on a future setStyle(), or a shape name the
     // regex below doesn't recognize). Bake the matching shape — or the gray
@@ -587,7 +601,7 @@ class ClearMap3 {
         maxzoom: 15, // native building-3d takes over at 15+
         paint: {
           "fill-extrusion-color": "#e8e4dc",
-          // Heights exaggerated 3.5x at low zoom (untagged OSM buildings default to
+          // Heights exaggerated at low zoom (untagged OSM buildings default to
           // ~4.5m, invisible at z13-14 camera distance), tapering to true height by
           // z15 so the handoff to the style's native building-3d has no size jump.
           "fill-extrusion-height": [
@@ -597,7 +611,7 @@ class ClearMap3 {
             12.5,
             0,
             13.2,
-            ["*", ["get", "height"], 3.5],
+            ["*", ["get", "height"], 2.6],
             15,
             ["get", "height"],
           ],
