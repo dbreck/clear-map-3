@@ -143,6 +143,11 @@ the theme engine from repainting it. SPCC's data file (OSM footprints for St Pet
 `clear-map-3-style-lab` folder — read-only reference) is served from that site's
 `wp-content/uploads/clear-map/buildings-spcc.geojson`.
 
+**Coordinate Helper (`coord_helper`, Map Home group, default `no`)** — dev aid for dialing in a map's camera:
+when on, a `moveend` listener logs the current view to the console as ready-to-paste element attributes
+(`center_lat="…" center_lng="…" zoom="…"` + pitch). No listener is attached when off. Meant to be toggled on
+while editing, then off for production.
+
 **Mobile map gestures** — the map is constructed with `cooperativeGestures: <mobile breakpoint>` (one finger
 scrolls the page, two pan the map), the touch counterpart of the always-on `scrollZoom: false`.
 
@@ -244,5 +249,8 @@ Standard GitHub-releases-based updater, configured for `dbreck/clear-map-3`:
 ## End of Context
 
 **Current Version**: 3.3.0
-**Current Status**: Released (v3.3.0, 2026-08-13) and live on BTI Partners. Mobile filter panel is hidden on that
-site (`mobile_filters=hidden`) pending a dedicated mobile filter UX round.
+**Current Status**: Released (v3.3.0, 2026-08-13). Live on BTI Partners (mobile filter panel hidden via
+`mobile_filters=hidden` pending a dedicated mobile filter UX round). Also deployed on SPCC local
+(st-petersburg-country-club.local, plugin symlinked from this repo, contact page): single uncategorized Home POI
+(crest SVG icon), custom Studio style with `building-3d`, low-zoom buildings geojson in that site's
+`uploads/clear-map/`, `coord_helper` currently ON there — turn off before launch.
