@@ -336,4 +336,13 @@ expand_categories_default / poi_row_icon / poi_hover_card worked in the editor b
 `mobile_filters=hidden` pending a dedicated mobile filter UX round). Also deployed on SPCC local
 (st-petersburg-country-club.local, plugin symlinked from this repo, contact page): single uncategorized Home POI
 (crest SVG icon), custom Studio style with `building-3d`, low-zoom buildings geojson in that site's
-`uploads/clear-map/`, `coord_helper` currently ON there — turn off before launch.
+`uploads/clear-map/`. SPCC now has golf-course tee/green POIs (golfball markers, per-POI heading/zoom,
+hover-pan "walk the course" UX on the Course Overview page).
+
+**Open items**:
+- SPCC: `coord_helper="yes"` still ON on the Contact AND Course Overview map elements — turn off before launch.
+- Lot-fabric maps (proposed, not built): full-site lot extraction from the Governors Park vector PDF
+  (feasibility proven — see plan-image pipeline section; CAD hairline gaps need endpoint snapping), then a
+  `lots_geojson` uploaded-layer setting in the plugin (the `buildings_3d_geojson` pattern) with status-driven
+  lot coloring — self-hosted Engrain-SightMap-style availability maps.
+- Picker: drawing is polygon-only; shape deletion still lives on the Shapes tab.
