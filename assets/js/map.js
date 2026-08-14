@@ -193,6 +193,50 @@ const CM3_SHAPES = {
       ctx.stroke()
     },
   },
+  golfball: {
+    box: [24, 32],
+    anchor: "bottom",
+    draw(ctx, w, h, color) {
+      const cx = w / 2
+      const r = 8
+      const ballCy = r + 2
+      const teeTopY = ballCy + r - 2 // cup tucks under the ball
+      const teeBottomY = h - 2
+
+      // Tee (category color, white outline like the other shapes)
+      ctx.beginPath()
+      ctx.moveTo(cx - 6, teeTopY)
+      ctx.lineTo(cx + 6, teeTopY)
+      ctx.lineTo(cx + 2.5, teeTopY + 5)
+      ctx.lineTo(cx + 2, teeBottomY)
+      ctx.lineTo(cx - 2, teeBottomY)
+      ctx.lineTo(cx - 2.5, teeTopY + 5)
+      ctx.closePath()
+      ctx.fillStyle = color
+      ctx.fill()
+      ctx.lineJoin = "round"
+      ctx.lineWidth = 1.5
+      ctx.strokeStyle = "#fff"
+      ctx.stroke()
+
+      // Ball (white, soft outline so it reads on light basemaps)
+      ctx.beginPath()
+      ctx.arc(cx, ballCy, r, 0, Math.PI * 2)
+      ctx.fillStyle = "#fff"
+      ctx.fill()
+      ctx.lineWidth = 1.5
+      ctx.strokeStyle = "rgba(0, 0, 0, 0.35)"
+      ctx.stroke()
+
+      // Dimples
+      ctx.fillStyle = "rgba(0, 0, 0, 0.22)"
+      ;[[-3, -2], [0, -4], [3, -2], [-2, 2], [2, 2], [0, 0]].forEach(([dx, dy]) => {
+        ctx.beginPath()
+        ctx.arc(cx + dx, ballCy + dy, 0.9, 0, Math.PI * 2)
+        ctx.fill()
+      })
+    },
+  },
 }
 
 /**
@@ -252,6 +296,7 @@ class ClearMap3 {
 
     this.createMap()
     this.setupFilters()
+    this.applyRowMarkerIcons()
     this.setupDetailPanel()
     this.setupHoverCard()
     this.setupMobileDrawer()
@@ -670,6 +715,52 @@ class ClearMap3 {
 
   // ---- Marker/icon image baking --------------------------------------------
 
+  /**
+   * Bake a marker shape to a data URL (2x for crisp rendering) — used by the
+   * filter panel's "Map marker icon" row-thumb mode, not by the map itself.
+   */
+  shapeDataUrl(shapeName, colorHex) {
+    const shapeDef = CM3_SHAPES[shapeName] || CM3_SHAPES.circle
+    const [w, h] = shapeDef.box
+    const scale = 2
+    const canvas = document.createElement("canvas")
+    canvas.width = w * scale
+    canvas.height = h * scale
+    const ctx = canvas.getContext("2d")
+    ctx.scale(scale, scale)
+    shapeDef.draw(ctx, w, h, colorHex || "#888888")
+    return canvas.toDataURL()
+  }
+
+  /**
+   * poi_row_icon = "marker": replace each filter-panel row's photo-circle
+   * thumb with the POI's map marker — its custom icon image if it has one,
+   * else its shape (per-POI marker or the instance setting) baked in the
+   * category color. Pure DOM + canvas; runs before the map is ready.
+   */
+  applyRowMarkerIcons() {
+    if (this.data.poiRowIcon !== "marker") return
+    const filtersEl = document.getElementById(this.containerId + "-filters")
+    if (!filtersEl) return
+
+    filtersEl.querySelectorAll(".cm3-poi-row").forEach((row) => {
+      const poiId = row.dataset.poi
+      if (!poiId) return
+      const [catKey, idxStr] = poiId.split("-")
+      const poi = this.data.pois?.[catKey]?.[parseInt(idxStr, 10)]
+      const thumb = row.querySelector(".cm3-poi-thumb")
+      if (!poi || !thumb) return
+
+      const categoryColor = this.data.categories?.[catKey]?.color || "#888888"
+      const shapeName = poi.marker && CM3_SHAPES[poi.marker] ? poi.marker : this.data.poiMarker || "circle"
+      const src = poi.icon || this.shapeDataUrl(shapeName, categoryColor)
+
+      thumb.classList.add("cm3-thumb-marker")
+      thumb.classList.remove("cm3-poi-thumb--empty")
+      thumb.innerHTML = `<img src="${this.escapeHtml(src)}" alt="" loading="lazy" />`
+    })
+  }
+
   /** Deterministic addImage() name for a (shape × category color) pair. */
   shapeImageName(shapeName, colorHex) {
     const safeColor = (colorHex || "888888").replace("#", "").toLowerCase()
@@ -794,7 +885,10 @@ class ClearMap3 {
       shapeKeys.add(`${poiMarker}|${categoryColor}`)
 
       categoryPois.forEach((poi, idx) => {
-        if (!poi || !poi.icon) return
+        if (!poi) return
+        // Per-POI marker shape override (poi.marker) needs its own baked image
+        if (poi.marker && CM3_SHAPES[poi.marker]) shapeKeys.add(`${poi.marker}|${categoryColor}`)
+        if (!poi.icon) return
         const poiId = `${catKey}-${idx}`
         // Race each icon against a timeout: a hung fetch must never block
         // setupPoisSource() — the POI just falls back to its shape image.
@@ -1049,7 +1143,9 @@ class ClearMap3 {
 
     const poiId = `${category}-${index}`
     const categoryColor = this.data.categories?.[category]?.color || "#888888"
-    const poiMarker = this.data.poiMarker || "circle"
+    // Per-POI marker shape (poi.marker) beats the instance-wide setting; a
+    // custom icon image still beats both.
+    const poiMarker = poi.marker && CM3_SHAPES[poi.marker] ? poi.marker : this.data.poiMarker || "circle"
 
     const customIconName = this._customIconNames?.get(poiId)
     const hasCustomIcon = !!customIconName && !this._failedIcons?.has(poiId)
@@ -1423,6 +1519,12 @@ class ClearMap3 {
   }
 
   showHoverCard(poiId) {
+    // poi_hover_card setting: "card" (pan + photo popover), "pan" (slide the
+    // map but never show the popover — e.g. hovering down a golf course's
+    // tees/greens to "walk" it), "none" (hover does nothing camera-wise).
+    const hoverMode = this.data.hoverCardMode || "card"
+    if (hoverMode === "none") return
+
     const [catKey, idx] = poiId.split("-")
     const poi = this.data.pois?.[catKey]?.[parseInt(idx, 10)]
     if (!poi || !poi.lng || !poi.lat) return
@@ -1431,8 +1533,19 @@ class ClearMap3 {
     this._hoverCardPoiId = poiId
     this._hoverCardCoords = coordinates
 
-    // Slide the map to the pin — no zoom/pitch change.
-    this.map.easeTo({ center: coordinates, duration: 700 })
+    // Slide the map to the pin — no pitch change. A per-POI heading rotates
+    // the camera and a per-POI zoom reframes it (both '' = leave alone), so
+    // hover-pan mode reproduces exactly the camera the POI was authored with.
+    const heading = parseFloat(poi.heading)
+    const exactZoom = parseFloat(poi.zoom)
+    this.map.easeTo({
+      center: coordinates,
+      duration: 700,
+      ...(isNaN(heading) ? {} : { bearing: heading }),
+      ...(isNaN(exactZoom) ? {} : { zoom: exactZoom }),
+    })
+
+    if (hoverMode === "pan") return
 
     const cardEl = this.getHoverCardEl()
     const image = poi.photo || poi.logo || ""
@@ -1586,14 +1699,26 @@ class ClearMap3 {
     if (!poi || !poi.lng || !poi.lat) return
 
     const coordinates = [poi.lng, poi.lat]
+    // A per-POI zoom (poi.zoom) is exact — in or out, that's the framing the
+    // POI was authored with. Otherwise the instance poi_zoom setting applies
+    // (0 = don't zoom, and never zoom OUT from the current view).
+    const poiExactZoom = parseFloat(poi.zoom)
     const poiZoom = this.resolvePoiZoom()
-    const targetZoom = poiZoom === 0 ? this.map.getZoom() : Math.max(this.map.getZoom(), poiZoom)
+    const targetZoom = !isNaN(poiExactZoom)
+      ? poiExactZoom
+      : poiZoom === 0
+        ? this.map.getZoom()
+        : Math.max(this.map.getZoom(), poiZoom)
     const isOverlay = this.data.poiPanelMode !== "push" && this.getBreakpoint() !== "mobile"
+
+    // Per-POI heading rotates the camera on arrival ('' = keep current bearing).
+    const heading = parseFloat(poi.heading)
 
     this.map.flyTo({
       center: coordinates,
       zoom: targetZoom,
       padding: isOverlay ? { top: 0, bottom: 0, left: 0, right: this.getDetailPanelWidth() } : { top: 0, bottom: 0, left: 0, right: 0 },
+      ...(isNaN(heading) ? {} : { bearing: heading }),
     })
   }
 
@@ -2049,12 +2174,12 @@ class ClearMap3 {
           return
         }
 
-        // Select (switching from another category closes its list first)
-        const previousCategory = this.filteredCategory
-        if (previousCategory) {
-          const prevListEl = filtersEl.querySelector(`.cm3-poi-list[data-category="${previousCategory}"]`)
-          if (prevListEl) this.closePoiList(prevListEl)
-        }
+        // Select: close every other open list — with "Show All POIs by
+        // Default" several lists can start open at once, so this can't just
+        // close the previously-filtered category's list.
+        filtersEl.querySelectorAll(".cm3-poi-list.open").forEach((el) => {
+          if (el.dataset.category !== catKey) this.closePoiList(el)
+        })
 
         this.filteredCategory = catKey
         this.activeCategories = new Set([catKey])
@@ -2114,6 +2239,7 @@ class ClearMap3 {
    * without GSAP we fall back to an instant toggle.
    */
   openPoiList(el) {
+    if (el.classList.contains("open")) return // already open (e.g. expand-all default) — animating from 0 would flash
     el.classList.add("open")
     if (typeof gsap !== "undefined") {
       gsap.killTweensOf(el)

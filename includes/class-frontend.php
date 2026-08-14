@@ -73,6 +73,9 @@ class Clear_Map3_Frontend {
 				// Filter Panel.
 				'show_filters'              => '',
 				'show_home_in_filters'      => '',
+				'expand_categories_default' => '',
+				'poi_row_icon'              => '',
+				'poi_hover_card'            => '',
 				'filters_bg_color'          => '',
 				'frosted_glass'             => '',
 				'filter_panel_position'     => '',

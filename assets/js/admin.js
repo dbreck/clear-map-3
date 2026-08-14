@@ -715,6 +715,8 @@ jQuery(document).ready(function ($) {
 
     // Category sorting (drag & drop)
     initCategorySorting()
+    initPoiSorting()
+    initMapPicker()
 
     // Bulk actions
     initBulkActions()
@@ -887,6 +889,8 @@ jQuery(document).ready(function ($) {
     $("#poi-website").val(poi.website || "")
     $("#poi-lat").val(poi.lat || "")
     $("#poi-lng").val(poi.lng || "")
+    $("#poi-heading").val(poi.heading === 0 || poi.heading ? poi.heading : "")
+    $("#poi-zoom").val(poi.zoom === 0 || poi.zoom ? poi.zoom : "")
     $("#poi-coordinate-source").val(poi.coordinate_source || "")
     $("#poi-needs-geocoding").val(poi.needs_geocoding || "")
     $("#poi-reverse-geocoded").val(poi.reverse_geocoded || "")
@@ -919,6 +923,7 @@ jQuery(document).ready(function ($) {
       $(".media-remove-btn[data-target='poi-icon']").show()
     }
     $("#poi-icon-width").val(poi.icon_width || "")
+    $("#poi-marker-shape").val(poi.marker || "")
 
     setGalleryUrls(Array.isArray(poi.gallery) ? poi.gallery : [])
   }
@@ -1061,9 +1066,12 @@ jQuery(document).ready(function ($) {
       logo: $("#poi-logo").val(),
       icon: $("#poi-icon").val(),
       icon_width: $("#poi-icon-width").val(),
+      marker: $("#poi-marker-shape").val(),
       gallery: $("#poi-gallery").val(),
       lat: $("#poi-lat").val(),
       lng: $("#poi-lng").val(),
+      heading: $("#poi-heading").val(),
+      zoom: $("#poi-zoom").val(),
       coordinate_source: $("#poi-coordinate-source").val(),
       needs_geocoding: $("#poi-needs-geocoding").val(),
       reverse_geocoded: $("#poi-reverse-geocoded").val(),
@@ -1075,8 +1083,16 @@ jQuery(document).ready(function ($) {
     $.post(clearMap3Admin.ajaxurl, formData, function (response) {
       if (response.success) {
         closePoiModal()
-        // Refresh the page to show updated data
-        window.location.reload()
+        if (pickerState.active) {
+          // Map picker session: stay on the positioned map for the next drop.
+          // The stale list table refreshes when the picker is closed.
+          pickerState.dirty = true
+          pickerState.lastCategory = formData.category
+          addPickerMarker(formData.lat, formData.lng, formData.category)
+        } else {
+          // Refresh the page to show updated data
+          window.location.reload()
+        }
       } else {
         alert("Error saving POI: " + (response.data || "Unknown error"))
       }
@@ -1559,6 +1575,395 @@ jQuery(document).ready(function ($) {
         },
       })
     }
+  }
+
+  // ========================================
+  // POI SORTING (single-category filter only)
+  // ========================================
+
+  // POIs live in the clear_map3_pois option (keyed category -> ordered array),
+  // not in a post type, so post-order plugins can't sort them. Drag handles are
+  // rendered server-side only when the list is filtered to one category with no
+  // search/column-sort, so DOM row order maps 1:1 onto the stored array order.
+  function initPoiSorting() {
+    const $list = $("#pois-filter-form #the-list")
+    if (!$.fn.sortable || !$list.length || !$list.find(".poi-drag-handle.is-sortable").length) return
+
+    const category = new URLSearchParams(window.location.search).get("category_filter")
+    if (!category) return
+
+    $list.sortable({
+      handle: ".poi-drag-handle",
+      axis: "y",
+      helper: function (e, $row) {
+        // Keep cell widths while dragging (a detached <tr> collapses otherwise)
+        const $orig = $row.children()
+        const $helper = $row.clone()
+        $helper.children().each(function (i) {
+          $(this).width($orig.eq(i).width())
+        })
+        return $helper
+      },
+      update: function () {
+        const order = []
+        $list.children("tr").each(function () {
+          const id = $(this).attr("data-poi-id") || ""
+          const idx = parseInt(id.split("|")[1], 10)
+          if (!isNaN(idx)) order.push(idx)
+        })
+
+        $.post(clearMap3Admin.ajaxurl, {
+          action: "clear_map3_reorder_pois",
+          nonce: clearMap3Admin.managePoisNonce,
+          category: category,
+          order: order,
+        })
+          .done(function (response) {
+            if (!response || !response.success) {
+              alert("Error saving POI order" + (response && response.data ? ": " + response.data : ""))
+              window.location.reload()
+              return
+            }
+            // The stored array was rebuilt in DOM order, so renumber every
+            // row's POI id to its new index — edit/delete links and further
+            // drags keep targeting the right POI without a reload.
+            $list.children("tr").each(function (position) {
+              const newId = category + "|" + position
+              $(this).attr("data-poi-id", newId)
+              $(this).find("[data-poi-id]").attr("data-poi-id", newId)
+              $(this).find('input[name="poi_ids[]"]').val(newId)
+            })
+          })
+          .fail(function () {
+            alert("Network error saving POI order")
+            window.location.reload()
+          })
+      },
+    })
+  }
+
+  // ========================================
+  // MAP PICKER (Add POIs on Map)
+  // ========================================
+
+  // Position the map exactly (pan/zoom/rotate), arm Drop POI, click the map:
+  // the Add POI modal opens on top prefilled with the clicked coords plus the
+  // camera's heading and zoom (with Override Address on, so saving never
+  // geocodes over them). Saving returns to the still-positioned map for the
+  // next drop; closing the picker reloads the page if anything was saved.
+  const pickerState = {
+    map: null,
+    active: false,
+    armed: false,
+    dirty: false,
+    satellite: false,
+    draw: null, // MapboxDraw instance (boundary drawing/editing); pickerState is exposed as window.cm3Picker for console debugging
+    drawShapeMap: {}, // draw feature id -> saved shape id
+    pendingFeatureId: null, // freshly drawn polygon awaiting a name
+    geomTimers: {}, // debounce timers for vertex-edit saves
+  }
+  window.cm3Picker = pickerState
+  const PICKER_SATELLITE_STYLE = "mapbox://styles/mapbox/satellite-streets-v12"
+
+  function pickerBaseStyle() {
+    return clearMap3Admin.mapStyle || "mapbox://styles/mapbox/streets-v12"
+  }
+
+  function initMapPicker() {
+    const $modal = $("#poi-map-picker-modal")
+    if (!$modal.length) return
+
+    $("#add-poi-on-map-btn").on("click", function (e) {
+      e.preventDefault()
+      openMapPicker()
+    })
+
+    $modal.find(".modal-close").on("click", closeMapPicker)
+
+    $("#picker-drop-btn").on("click", function () {
+      setPickerArmed(!pickerState.armed)
+    })
+
+    // Satellite toggle: swap the whole style. The camera, dropped markers
+    // (DOM-based), controls and event bindings all survive setStyle() — but
+    // GL Draw's internal layers do NOT, so its features are snapshotted and
+    // the control re-added once the new style loads.
+    $("#picker-satellite-btn").on("click", function () {
+      const map = pickerState.map
+      if (!map) return
+      pickerState.satellite = !pickerState.satellite
+
+      const draw = pickerState.draw
+      let snapshot = null
+      if (draw) {
+        snapshot = draw.getAll()
+        map.removeControl(draw)
+      }
+
+      map.setStyle(pickerState.satellite ? PICKER_SATELLITE_STYLE : pickerBaseStyle())
+
+      if (draw) {
+        map.once("style.load", function () {
+          map.addControl(draw)
+          draw.set(snapshot)
+        })
+      }
+
+      $(this).toggleClass("picker-on", pickerState.satellite).attr("aria-pressed", String(pickerState.satellite))
+    })
+
+    // Draw Boundary: polygon drawing mode (click vertices, double-click to
+    // finish), then a name bar appears; saving creates a clear_map3_shapes
+    // record. Existing shapes load as editable features — click one, drag
+    // its vertices, edits save automatically.
+    $("#picker-draw-btn").on("click", function () {
+      if (!pickerState.draw) {
+        alert("The drawing library did not load (network/CDN issue). Reload the page and try again.")
+        return
+      }
+      setPickerArmed(false) // drawing and dropping are mutually exclusive
+      cancelPendingShape()
+      pickerState.draw.changeMode("draw_polygon")
+      if (pickerState.map) pickerState.map.getCanvas().style.cursor = "crosshair"
+      $(this).addClass("picker-armed")
+      $("#picker-hint").text("Click to outline the boundary — double-click to finish").show()
+    })
+
+    $("#picker-shape-save-btn").on("click", savePendingShape)
+    $("#picker-shape-name").on("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault()
+        savePendingShape()
+      }
+    })
+    $("#picker-shape-cancel-btn").on("click", cancelPendingShape)
+
+    // Expand: modal fills the browser window; contract restores the framed
+    // size. The class goes on the modal CONTAINER (already fixed full-viewport)
+    // and the content stretches to fill it via CSS.
+    $("#picker-expand-btn").on("click", function () {
+      const fullscreen = !$modal.hasClass("picker-fullscreen")
+      $modal.toggleClass("picker-fullscreen", fullscreen)
+      $(this)
+        .toggleClass("picker-on", fullscreen)
+        .attr("aria-pressed", String(fullscreen))
+        .attr("title", fullscreen ? "Exit full window" : "Fill the browser window")
+        .find(".dashicons")
+        .toggleClass("dashicons-fullscreen-alt", !fullscreen)
+        .toggleClass("dashicons-fullscreen-exit-alt", fullscreen)
+      if (pickerState.map) pickerState.map.resize()
+    })
+  }
+
+  function openMapPicker() {
+    if (typeof mapboxgl === "undefined" || !clearMap3Admin.mapboxToken) {
+      alert("A Mapbox token is required — set it under Clear Map 3 → Settings.")
+      return
+    }
+
+    pickerState.active = true
+    $("#poi-map-picker-modal").fadeIn(150, function () {
+      if (!pickerState.map) createPickerMap()
+      else pickerState.map.resize()
+    })
+  }
+
+  function createPickerMap() {
+    mapboxgl.accessToken = clearMap3Admin.mapboxToken
+
+    const map = new mapboxgl.Map({
+      container: "poi-picker-map",
+      style: pickerBaseStyle(),
+      center: [-98.5795, 39.8283],
+      zoom: 3,
+    })
+    pickerState.map = map
+
+    map.addControl(new mapboxgl.NavigationControl({ visualizePitch: true }), "top-right")
+
+    initPickerDraw(map)
+
+    // Existing POIs for context, and a bounds fit so the map opens on them
+    const bounds = new mapboxgl.LngLatBounds()
+    ;(clearMap3Admin.pickerPois || []).forEach(function (poi) {
+      const lat = parseFloat(poi.lat)
+      const lng = parseFloat(poi.lng)
+      if (isNaN(lat) || isNaN(lng)) return
+      new mapboxgl.Marker({ color: poi.color || "#888888", scale: 0.7 })
+        .setLngLat([lng, lat])
+        .setPopup(new mapboxgl.Popup({ closeButton: false, offset: 24 }).setText(poi.name || ""))
+        .addTo(map)
+      bounds.extend([lng, lat])
+    })
+    if (!bounds.isEmpty()) map.fitBounds(bounds, { padding: 80, maxZoom: 17, duration: 0 })
+
+    // Live readout of exactly what a drop will record
+    const updateReadout = function () {
+      $("#picker-readout").text(
+        "Zoom " + map.getZoom().toFixed(2) + " · Heading " + (Math.round((map.getBearing() + 360) % 360) % 360) + "°"
+      )
+    }
+    map.on("move", updateReadout)
+    updateReadout()
+
+    map.on("click", function (e) {
+      if (!pickerState.armed) return
+      setPickerArmed(false)
+
+      const heading = Math.round((map.getBearing() + 360) % 360) % 360
+      openPoiModalFromPicker(e.lngLat.lat, e.lngLat.lng, heading, map.getZoom())
+    })
+  }
+
+  function setPickerArmed(armed) {
+    pickerState.armed = armed
+    $("#picker-drop-btn").toggleClass("picker-armed", armed)
+    $("#picker-drop-label").text(armed ? "Click the map…" : "Drop POI")
+    if (armed) {
+      // Dropping and drawing are mutually exclusive
+      if (pickerState.draw) pickerState.draw.changeMode("simple_select")
+      $("#picker-draw-btn").removeClass("picker-armed")
+      $("#picker-hint").text("Click the map where the POI should go").show()
+    } else {
+      $("#picker-hint").hide()
+    }
+    if (pickerState.map) pickerState.map.getCanvas().style.cursor = armed ? "crosshair" : ""
+  }
+
+  // ---- Boundary drawing / editing (Mapbox GL Draw) ----
+
+  function initPickerDraw(map) {
+    if (typeof MapboxDraw === "undefined") return
+
+    const draw = new MapboxDraw({ displayControlsDefault: false })
+    pickerState.draw = draw
+    map.addControl(draw)
+
+    // Existing shapes load as editable features (click to select, drag vertices)
+    ;(clearMap3Admin.pickerShapes || []).forEach(function (s) {
+      if (!s.geometry) return
+      try {
+        const ids = draw.add({ type: "Feature", properties: { name: s.name }, geometry: s.geometry })
+        ids.forEach(function (fid) {
+          pickerState.drawShapeMap[fid] = s.id
+        })
+      } catch (e) {
+        // A malformed stored geometry must not break the whole picker
+      }
+    })
+
+    // Freshly drawn polygon: ask for a name before saving
+    map.on("draw.create", function (e) {
+      pickerState.pendingFeatureId = e.features[0].id
+      map.getCanvas().style.cursor = ""
+      $("#picker-draw-btn").removeClass("picker-armed")
+      $("#picker-hint").hide()
+      $("#picker-shape-namebar").show()
+      $("#picker-shape-name").val("").focus()
+    })
+
+    // Vertex edits on saved shapes: debounce, then persist geometry
+    map.on("draw.update", function (e) {
+      e.features.forEach(function (f) {
+        const shapeId = pickerState.drawShapeMap[f.id]
+        if (!shapeId) return // the pending unnamed polygon saves via the name bar
+        clearTimeout(pickerState.geomTimers[f.id])
+        pickerState.geomTimers[f.id] = setTimeout(function () {
+          saveDrawnShape(shapeId, null, f.geometry)
+        }, 800)
+      })
+    })
+  }
+
+  function savePendingShape() {
+    const fid = pickerState.pendingFeatureId
+    if (!fid || !pickerState.draw) return
+
+    const name = $("#picker-shape-name").val().trim()
+    if (!name) {
+      alert("Please name the boundary")
+      $("#picker-shape-name").focus()
+      return
+    }
+
+    const feature = pickerState.draw.get(fid)
+    if (!feature) return
+
+    saveDrawnShape("", name, feature.geometry, function (data) {
+      pickerState.drawShapeMap[fid] = data.shape_id
+      pickerState.pendingFeatureId = null
+      $("#picker-shape-namebar").hide()
+    })
+  }
+
+  function cancelPendingShape() {
+    if (pickerState.pendingFeatureId && pickerState.draw) {
+      pickerState.draw.delete(pickerState.pendingFeatureId)
+    }
+    if (pickerState.draw && pickerState.draw.getMode() === "draw_polygon") {
+      pickerState.draw.changeMode("simple_select") // abandon a half-drawn polygon
+    }
+    pickerState.pendingFeatureId = null
+    if (pickerState.map && !pickerState.armed) pickerState.map.getCanvas().style.cursor = ""
+    $("#picker-draw-btn").removeClass("picker-armed")
+    $("#picker-shape-namebar").hide()
+  }
+
+  function saveDrawnShape(shapeId, name, geometry, onSuccess) {
+    $.post(clearMap3Admin.ajaxurl, {
+      action: "clear_map3_save_drawn_shape",
+      nonce: clearMap3Admin.managePoisNonce,
+      shape_id: shapeId,
+      name: name || "",
+      geometry: JSON.stringify(geometry),
+    })
+      .done(function (response) {
+        if (!response || !response.success) {
+          alert("Error saving boundary" + (response && response.data ? ": " + response.data : ""))
+          return
+        }
+        pickerState.dirty = true // Shapes tab is stale; reload on picker close
+        if (onSuccess) onSuccess(response.data)
+      })
+      .fail(function () {
+        alert("Network error saving boundary")
+      })
+  }
+
+  function openPoiModalFromPicker(lat, lng, heading, zoom) {
+    openPoiModal(null)
+
+    // Prefill the drop's location + camera. Override Address keeps the
+    // coordinates authoritative (no geocoding on save).
+    $("#poi-lat").val(lat.toFixed(6))
+    $("#poi-lng").val(lng.toFixed(6))
+    $("#poi-heading").val(heading)
+    $("#poi-zoom").val(zoom.toFixed(2))
+    if (pickerState.lastCategory) $("#poi-category").val(pickerState.lastCategory)
+    $("#poi-coordinate-source").val("manual")
+    $("#poi-address-override").prop("checked", true)
+    applyAddressOverride(true)
+    setLocationSectionExpanded(true)
+  }
+
+  function addPickerMarker(lat, lng, categoryKey) {
+    if (!pickerState.map) return
+    const latNum = parseFloat(lat)
+    const lngNum = parseFloat(lng)
+    if (isNaN(latNum) || isNaN(lngNum)) return
+
+    const category = clearMap3Admin.categories && clearMap3Admin.categories[categoryKey]
+    new mapboxgl.Marker({ color: (category && category.color) || "#2271b1", scale: 0.7 })
+      .setLngLat([lngNum, latNum])
+      .addTo(pickerState.map)
+  }
+
+  function closeMapPicker() {
+    setPickerArmed(false)
+    cancelPendingShape()
+    pickerState.active = false
+    $("#poi-map-picker-modal").fadeOut(150)
+    if (pickerState.dirty) window.location.reload()
   }
 
   // ========================================

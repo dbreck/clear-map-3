@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Clear Map 3
  * Description: Interactive 3D/satellite map with POI filtering, category management, and a detail panel. Import locations and boundary shapes via KML/KMZ, geocode addresses, and display on customizable Mapbox maps.
- * Version: 3.3.0
+ * Version: 3.4.2
  * Author: Danny Breckenridge
  * Plugin URI: https://github.com/dbreck/clear-map-3
  * License: GPL v2 or later
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Define plugin constants
-define('CLEAR_MAP3_VERSION', '3.3.0');
+define('CLEAR_MAP3_VERSION', '3.4.2');
 define('CLEAR_MAP3_PLUGIN_URL', plugin_dir_url(__FILE__));
 define('CLEAR_MAP3_PLUGIN_PATH', plugin_dir_path(__FILE__));
 
@@ -44,6 +44,7 @@ class ClearMap3 {
         add_action('wp_ajax_clear_map3_delete_poi', array($this, 'ajax_delete_poi'));
         add_action('wp_ajax_clear_map3_geocode_poi', array($this, 'ajax_geocode_poi'));
         add_action('wp_ajax_clear_map3_bulk_action', array($this, 'ajax_bulk_action'));
+        add_action('wp_ajax_clear_map3_reorder_pois', array($this, 'ajax_reorder_pois'));
         add_action('wp_ajax_clear_map3_export_pois', array($this, 'ajax_export_pois'));
 
         // Category management AJAX endpoints.
@@ -53,6 +54,7 @@ class ClearMap3 {
 
         // Shape (boundary) management AJAX endpoints.
         add_action('wp_ajax_clear_map3_save_shape', array($this, 'ajax_save_shape'));
+        add_action('wp_ajax_clear_map3_save_drawn_shape', array($this, 'ajax_save_drawn_shape'));
         add_action('wp_ajax_clear_map3_delete_shape', array($this, 'ajax_delete_shape'));
 
         register_activation_hook(__FILE__, array($this, 'activate'));
@@ -623,6 +625,13 @@ class ClearMap3 {
         $new_category = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
         $is_new       = isset( $_POST['is_new'] ) && 'true' === $_POST['is_new'];
 
+        // Per-POI marker shape: one of the global shape names, or '' for
+        // "use the map's POI Marker Shape setting". Must match CM3_SHAPES in
+        // assets/js/map.js and $allowed_markers in class-map-renderer.php.
+        $allowed_markers = array( 'circle', 'pin', 'building', 'house', 'star', 'flag', 'golfball' );
+        $marker_raw      = isset( $_POST['marker'] ) ? sanitize_text_field( wp_unslash( $_POST['marker'] ) ) : '';
+        $marker          = in_array( $marker_raw, $allowed_markers, true ) ? $marker_raw : '';
+
         // Custom map icon: width only means anything when an icon URL is set.
         $icon = isset( $_POST['icon'] ) ? esc_url_raw( wp_unslash( $_POST['icon'] ) ) : '';
         if ( '' !== $icon ) {
@@ -642,8 +651,17 @@ class ClearMap3 {
             'logo'               => isset( $_POST['logo'] ) ? esc_url_raw( wp_unslash( $_POST['logo'] ) ) : '',
             'icon'               => $icon,
             'icon_width'         => $icon_width,
+            'marker'             => $marker,
             'lat'                => isset( $_POST['lat'] ) ? floatval( $_POST['lat'] ) : '',
             'lng'                => isset( $_POST['lng'] ) ? floatval( $_POST['lng'] ) : '',
+            // Camera bearing when flying to this POI; '' = leave rotation alone.
+            'heading'            => ( isset( $_POST['heading'] ) && '' !== trim( wp_unslash( $_POST['heading'] ) ) )
+                ? (string) max( 0, min( 359.99, floatval( $_POST['heading'] ) ) )
+                : '',
+            // Exact camera zoom when flying to this POI; '' = use the map's poi_zoom setting.
+            'zoom'               => ( isset( $_POST['zoom'] ) && '' !== trim( wp_unslash( $_POST['zoom'] ) ) )
+                ? (string) max( 0, min( 22, floatval( $_POST['zoom'] ) ) )
+                : '',
             'coordinate_source'  => isset( $_POST['coordinate_source'] ) ? sanitize_text_field( wp_unslash( $_POST['coordinate_source'] ) ) : '',
             'needs_geocoding'    => isset( $_POST['needs_geocoding'] ) ? sanitize_text_field( wp_unslash( $_POST['needs_geocoding'] ) ) : '',
             'reverse_geocoded'   => isset( $_POST['reverse_geocoded'] ) ? sanitize_text_field( wp_unslash( $_POST['reverse_geocoded'] ) ) : '',
@@ -1232,6 +1250,136 @@ class ClearMap3 {
      * Save a shape's (boundary's) settings. Shapes are created via KML import;
      * this endpoint only edits existing ones.
      */
+    /**
+     * Validate a decoded GeoJSON coordinate array to the given nesting depth.
+     * depth 0 = a single [lng, lat] position (extra ordinates are stripped).
+     *
+     * @param mixed $arr   Candidate coordinate array.
+     * @param int   $depth Nesting levels above a position (Polygon 2, MultiPolygon 3).
+     * @return array|null Cleaned array of floats, or null if invalid.
+     */
+    private function sanitize_coord_array( $arr, $depth ) {
+        if ( ! is_array( $arr ) || empty( $arr ) ) {
+            return null;
+        }
+
+        if ( 0 === $depth ) {
+            if ( count( $arr ) < 2 || ! is_numeric( $arr[0] ) || ! is_numeric( $arr[1] ) ) {
+                return null;
+            }
+            $lng = floatval( $arr[0] );
+            $lat = floatval( $arr[1] );
+            if ( $lng < -180 || $lng > 180 || $lat < -90 || $lat > 90 ) {
+                return null;
+            }
+            return array( $lng, $lat );
+        }
+
+        $out = array();
+        foreach ( $arr as $item ) {
+            $clean = $this->sanitize_coord_array( $item, $depth - 1 );
+            if ( null === $clean ) {
+                return null;
+            }
+            $out[] = $clean;
+        }
+
+        return $out;
+    }
+
+    /**
+     * Decode + validate a GeoJSON geometry (Polygon/MultiPolygon only) from
+     * a raw JSON string. Returns the cleaned geometry array or null.
+     *
+     * @param string $raw_json Raw (unslashed) JSON.
+     * @return array|null
+     */
+    private function sanitize_shape_geometry( $raw_json ) {
+        $g = json_decode( $raw_json, true );
+        if ( ! is_array( $g ) || empty( $g['type'] ) || empty( $g['coordinates'] ) ) {
+            return null;
+        }
+        if ( ! in_array( $g['type'], array( 'Polygon', 'MultiPolygon' ), true ) ) {
+            return null;
+        }
+        $coords = $this->sanitize_coord_array( $g['coordinates'], 'Polygon' === $g['type'] ? 2 : 3 );
+        if ( null === $coords ) {
+            return null;
+        }
+        return array(
+            'type'        => $g['type'],
+            'coordinates' => $coords,
+        );
+    }
+
+    /**
+     * AJAX: Save a boundary drawn/edited on the admin map picker (GL Draw).
+     *
+     * With shape_id: geometry-only update of an existing shape. Without:
+     * creates a new shape (name required) with the same defaults the KML
+     * importer uses; style it afterwards on the Shapes tab.
+     */
+    public function ajax_save_drawn_shape() {
+        check_ajax_referer( 'clear_map3_manage_pois', 'nonce' );
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( 'Unauthorized' );
+        }
+
+        $shape_id = isset( $_POST['shape_id'] ) ? sanitize_key( wp_unslash( $_POST['shape_id'] ) ) : '';
+        $geometry = isset( $_POST['geometry'] ) ? $this->sanitize_shape_geometry( wp_unslash( $_POST['geometry'] ) ) : null;
+
+        if ( ! $geometry ) {
+            wp_send_json_error( 'Invalid geometry' );
+        }
+
+        $shapes = get_option( 'clear_map3_shapes', array() );
+
+        if ( '' !== $shape_id ) {
+            if ( ! isset( $shapes[ $shape_id ] ) ) {
+                wp_send_json_error( 'Shape not found' );
+            }
+            $shapes[ $shape_id ]['geometry'] = $geometry;
+            $this->log_activity( 'Shape geometry edited on map: ' . ( $shapes[ $shape_id ]['name'] ?? $shape_id ) );
+        } else {
+            $name = isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '';
+            if ( '' === $name ) {
+                wp_send_json_error( 'Shape name is required' );
+            }
+
+            $base_id = sanitize_key( str_replace( ' ', '_', strtolower( $name ) ) );
+            if ( '' === $base_id ) {
+                $base_id = 'shape';
+            }
+            $shape_id = $base_id;
+            $counter  = 1;
+            while ( isset( $shapes[ $shape_id ] ) ) {
+                $shape_id = $base_id . '_' . $counter;
+                $counter++;
+            }
+
+            $shapes[ $shape_id ] = array(
+                'name'         => $name,
+                'geometry'     => $geometry,
+                'color'        => '#E14A13',
+                'line_width'   => 2.5,
+                'fill'         => '1',
+                'fill_opacity' => 0.12,
+                'visible'      => '1',
+            );
+            $this->log_activity( 'Boundary drawn on map: ' . $name );
+        }
+
+        update_option( 'clear_map3_shapes', $shapes );
+
+        wp_send_json_success(
+            array(
+                'message'  => 'Boundary saved',
+                'shape_id' => $shape_id,
+            )
+        );
+    }
+
     public function ajax_save_shape() {
         check_ajax_referer( 'clear_map3_manage_pois', 'nonce' );
 
@@ -1320,6 +1468,62 @@ class ClearMap3 {
     /**
      * AJAX: Reorder categories.
      */
+    /**
+     * AJAX: Reorder POIs within a single category.
+     *
+     * Receives the category key and the ordered list of *current* array
+     * indexes (top to bottom) and rebuilds clear_map3_pois[category] in that
+     * order. This array order is what the frontend filter panel renders.
+     */
+    public function ajax_reorder_pois() {
+        check_ajax_referer( 'clear_map3_manage_pois', 'nonce' );
+
+        if ( ! current_user_can( 'manage_options' ) ) {
+            wp_send_json_error( 'Unauthorized' );
+        }
+
+        $category = isset( $_POST['category'] ) ? sanitize_text_field( wp_unslash( $_POST['category'] ) ) : '';
+        $order    = isset( $_POST['order'] ) && is_array( $_POST['order'] )
+            ? array_map( 'intval', wp_unslash( $_POST['order'] ) )
+            : array();
+
+        if ( '' === $category || empty( $order ) ) {
+            wp_send_json_error( 'Category and order are required' );
+        }
+
+        $pois = get_option( 'clear_map3_pois', array() );
+
+        if ( ! isset( $pois[ $category ] ) || ! is_array( $pois[ $category ] ) ) {
+            wp_send_json_error( 'Unknown category' );
+        }
+
+        $current = $pois[ $category ];
+        $new     = array();
+
+        foreach ( $order as $index ) {
+            if ( isset( $current[ $index ] ) ) {
+                $new[] = $current[ $index ];
+                unset( $current[ $index ] );
+            }
+        }
+
+        // Safety: anything the submitted order didn't cover keeps its relative
+        // position at the end instead of being dropped.
+        foreach ( $current as $poi ) {
+            $new[] = $poi;
+        }
+
+        $pois[ $category ] = $new;
+        update_option( 'clear_map3_pois', $pois );
+        $this->log_activity( 'POIs reordered in category: ' . $category );
+
+        wp_send_json_success(
+            array(
+                'message' => 'POI order saved',
+            )
+        );
+    }
+
     public function ajax_reorder_categories() {
         check_ajax_referer( 'clear_map3_manage_pois', 'nonce' );
 

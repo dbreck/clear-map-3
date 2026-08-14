@@ -49,9 +49,26 @@ class Clear_Map3_POI_List_Table extends WP_List_Table {
 	 *
 	 * @return array
 	 */
+	/**
+	 * Whether drag-and-drop reordering is available: the list must be filtered
+	 * to a single category, unsearched and unsorted, so the visible row order
+	 * maps 1:1 onto the stored clear_map3_pois[category] array order.
+	 *
+	 * @return bool
+	 */
+	public static function is_reorder_mode() {
+		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- read-only display state.
+		$category = isset( $_REQUEST['category_filter'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['category_filter'] ) ) : '';
+		$search   = isset( $_REQUEST['s'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['s'] ) ) : '';
+		$orderby  = isset( $_REQUEST['orderby'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['orderby'] ) ) : '';
+		// phpcs:enable
+		return '' !== $category && '' === $search && '' === $orderby;
+	}
+
 	public function get_columns() {
 		return array(
 			'cb'       => '<input type="checkbox" />',
+			'reorder'  => '<span class="dashicons dashicons-move" title="' . esc_attr__( 'Drag to reorder', 'clear-map-3' ) . '"></span>',
 			'photo'    => __( 'Photo', 'clear-map-3' ),
 			'logo'     => __( 'Logo', 'clear-map-3' ),
 			'name'     => __( 'Name', 'clear-map-3' ),
@@ -138,33 +155,39 @@ class Clear_Map3_POI_List_Table extends WP_List_Table {
 			);
 		}
 
-		// Handle sorting.
-		$orderby = isset( $_REQUEST['orderby'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['orderby'] ) ) : 'name';
+		// Handle sorting. No orderby means stored order — the order POIs render
+		// in on the frontend, and the order drag-and-drop reordering edits.
+		$orderby = isset( $_REQUEST['orderby'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['orderby'] ) ) : '';
 		$order   = isset( $_REQUEST['order'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['order'] ) ) : 'asc';
 
-		usort(
-			$pois,
-			function( $a, $b ) use ( $orderby, $order ) {
-				$result = 0;
+		if ( '' !== $orderby ) {
+			usort(
+				$pois,
+				function( $a, $b ) use ( $orderby, $order ) {
+					$result = 0;
 
-				switch ( $orderby ) {
-					case 'name':
-						$result = strcasecmp( $a['name'], $b['name'] );
-						break;
-					case 'category':
-						$result = strcasecmp( $a['category_name'], $b['category_name'] );
-						break;
-					case 'address':
-						$result = strcasecmp( $a['address'], $b['address'] );
-						break;
+					switch ( $orderby ) {
+						case 'name':
+							$result = strcasecmp( $a['name'], $b['name'] );
+							break;
+						case 'category':
+							$result = strcasecmp( $a['category_name'], $b['category_name'] );
+							break;
+						case 'address':
+							$result = strcasecmp( $a['address'], $b['address'] );
+							break;
+					}
+
+					return ( 'asc' === $order ) ? $result : -$result;
 				}
+			);
+		}
 
-				return ( 'asc' === $order ) ? $result : -$result;
-			}
-		);
-
-		// Pagination.
-		$per_page     = $this->get_items_per_page( 'clear_map3_pois_per_page', 20 );
+		// Pagination. In reorder mode the whole category must be on one page,
+		// or a drag couldn't express the full order.
+		$per_page     = self::is_reorder_mode()
+			? max( 1, count( $pois ) )
+			: $this->get_items_per_page( 'clear_map3_pois_per_page', 20 );
 		$current_page = $this->get_pagenum();
 		$total_items  = count( $pois );
 
@@ -227,6 +250,21 @@ class Clear_Map3_POI_List_Table extends WP_List_Table {
 			'<input type="checkbox" name="poi_ids[]" value="%s" />',
 			esc_attr( $item['unique_id'] )
 		);
+	}
+
+	/**
+	 * Reorder (drag handle) column. Live only in reorder mode; otherwise a
+	 * dimmed handle with a tooltip explaining how to enable it.
+	 *
+	 * @param array $item POI data.
+	 * @return string
+	 */
+	public function column_reorder( $item ) {
+		if ( self::is_reorder_mode() ) {
+			return '<span class="poi-drag-handle is-sortable dashicons dashicons-move" title="' . esc_attr__( 'Drag to reorder', 'clear-map-3' ) . '"></span>';
+		}
+
+		return '<span class="poi-drag-handle is-disabled dashicons dashicons-move" title="' . esc_attr__( 'To reorder, choose a category in the filter dropdown above and click Filter.', 'clear-map-3' ) . '"></span>';
 	}
 
 	/**
@@ -396,6 +434,16 @@ class Clear_Map3_POI_List_Table extends WP_List_Table {
 						<?php echo esc_html( $category['name'] ); ?>
 					</option>
 				<?php endforeach; ?>
+				<?php
+				// The reserved uncategorized bucket isn't a real category but its
+				// POIs still need to be filterable (and thus drag-reorderable).
+				$all_pois = get_option( 'clear_map3_pois', array() );
+				if ( ! empty( $all_pois['_uncategorized'] ) ) :
+					?>
+					<option value="_uncategorized" <?php selected( isset( $_REQUEST['category_filter'] ) ? sanitize_text_field( wp_unslash( $_REQUEST['category_filter'] ) ) : '', '_uncategorized' ); ?>>
+						<?php esc_html_e( 'No category', 'clear-map-3' ); ?>
+					</option>
+				<?php endif; ?>
 			</select>
 			<?php submit_button( __( 'Filter', 'clear-map-3' ), '', 'filter_action', false ); ?>
 		</div>
@@ -404,6 +452,13 @@ class Clear_Map3_POI_List_Table extends WP_List_Table {
 				<span class="dashicons dashicons-download" style="vertical-align: middle;"></span>
 				<?php esc_html_e( 'Export', 'clear-map-3' ); ?>
 			</button>
+		</div>
+		<div class="alignleft poi-reorder-hint">
+			<?php if ( self::is_reorder_mode() ) : ?>
+				<span class="description"><?php esc_html_e( 'Drag rows to reorder — the order is saved automatically and drives the map filter panel.', 'clear-map-3' ); ?></span>
+			<?php else : ?>
+				<span class="description"><?php esc_html_e( 'To reorder POIs, filter to a single category.', 'clear-map-3' ); ?></span>
+			<?php endif; ?>
 		</div>
 		<?php
 	}

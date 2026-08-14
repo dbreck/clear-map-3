@@ -337,6 +337,26 @@
     opacity: 0.85;
 }
 
+/* poi_row_icon = "marker": the thumb shows the POI's map marker (custom icon
+   or baked shape) instead of a photo — no circle mask, no color fill. */
+.cm3-poi-thumb.cm3-thumb-marker {
+    width: 34px;
+    height: 34px;
+    background: none;
+    border-radius: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.cm3-poi-thumb.cm3-thumb-marker img {
+    width: auto !important;
+    height: auto !important;
+    max-width: 100% !important;
+    max-height: 100% !important;
+    object-fit: contain !important;
+}
+
 .cm3-poi-text {
     display: flex;
     flex-direction: column;

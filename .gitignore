@@ -57,3 +57,6 @@ debug-*.php
 # Claude session notes (not needed in repo)
 .claud.md
 .claude/
+
+# Local working files (plan PDFs, extraction pipeline output)
+tmp/

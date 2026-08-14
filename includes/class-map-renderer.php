@@ -239,6 +239,17 @@ class Clear_Map3_Renderer {
 		// Pinned Home POI row in the filter panel (WPBakery only).
 		$show_home_in_filters = 'yes' === $this->get_setting( $atts, 'show_home_in_filters', '', 'no' );
 
+		// Start with every category accordion expanded (WPBakery only).
+		$expand_categories_default = 'yes' === $this->get_setting( $atts, 'expand_categories_default', '', 'no' );
+
+		// POI row hover behavior: card (pan + photo popover), pan (no popover), none.
+		$poi_hover_card_raw = $this->get_setting( $atts, 'poi_hover_card', '', 'card' );
+		$poi_hover_card     = in_array( $poi_hover_card_raw, array( 'card', 'pan', 'none' ), true ) ? $poi_hover_card_raw : 'card';
+
+		// POI row thumb: photo-in-circle (default) or the POI's map marker icon.
+		$poi_row_icon_raw = $this->get_setting( $atts, 'poi_row_icon', '', 'photo' );
+		$poi_row_icon     = in_array( $poi_row_icon_raw, array( 'photo', 'marker' ), true ) ? $poi_row_icon_raw : 'photo';
+
 		// Filter panel title / sizing (WPBakery only).
 		$filter_title         = $this->get_setting( $atts, 'filter_title', '', '' );
 		$filter_title_tag_raw = $this->get_setting( $atts, 'filter_title_tag', '', 'h2' );
@@ -264,7 +275,7 @@ class Clear_Map3_Renderer {
 		$poi_zoom       = max( 0, min( 20, intval( $poi_zoom_raw ) ) );
 		$filter_columns = max( 1, min( 4, intval( $filter_columns_raw ) ) );
 		$filter_columns_mobile = min( $filter_columns, 2 );
-		$allowed_markers = array( 'circle', 'pin', 'building', 'house', 'star', 'flag' );
+		$allowed_markers = array( 'circle', 'pin', 'building', 'house', 'star', 'flag', 'golfball' );
 		$poi_marker     = in_array( $poi_marker_raw, $allowed_markers, true ) ? $poi_marker_raw : 'circle';
 		$show_home_button = 'yes' === $show_home_button_raw;
 		$allowed_positions = array( 'top-right', 'top-left', 'bottom-right', 'bottom-left' );
@@ -318,6 +329,8 @@ class Clear_Map3_Renderer {
 			'mapOptionsOpenDefault' => $map_options_open_default,
 			'poiMarker'           => $poi_marker,
 			// Filter panel settings for JS (responsive).
+			'hoverCardMode'       => $poi_hover_card,
+			'poiRowIcon'          => $poi_row_icon,
 			'showFilters'         => $show_filters,
 			'filterColumns'       => $filter_columns,
 			'filterPosition'      => $filter_panel_position,
@@ -529,26 +542,12 @@ class Clear_Map3_Renderer {
 					</div>
 
 					<?php foreach ( $categories as $cat_key => $category ) : ?>
-						<div class="cm3-poi-list" data-category="<?php echo esc_attr( $cat_key ); ?>">
+						<div class="cm3-poi-list<?php echo $expand_categories_default ? ' open' : ''; ?>" data-category="<?php echo esc_attr( $cat_key ); ?>"<?php echo $expand_categories_default ? ' style="height:auto"' : ''; ?>>
 							<?php
 							if ( isset( $pois[ $cat_key ] ) ) :
-								// Sort POIs alphabetically while preserving original index.
-								$sorted_pois = array();
-								foreach ( $pois[ $cat_key ] as $index => $poi ) {
-									$sorted_pois[] = array(
-										'index' => $index,
-										'poi'   => $poi,
-									);
-								}
-								usort(
-									$sorted_pois,
-									function ( $a, $b ) {
-										return strcasecmp( $a['poi']['name'], $b['poi']['name'] );
-									}
-								);
-								foreach ( $sorted_pois as $item ) :
-									$index = $item['index'];
-									$poi   = $item['poi'];
+								// POIs list in their stored order — reorder them by
+								// drag-and-drop under Categories & POIs (single-category filter).
+								foreach ( $pois[ $cat_key ] as $index => $poi ) :
 									// The Home POI is always visible on the map; exclude it from the filter list.
 									if ( $cat_key . '-' . $index === $home_poi_id ) {
 										continue;

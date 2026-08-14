@@ -1535,6 +1535,153 @@ input[type="file"] {
     width: 100px;
 }
 
+/* POI reorder drag-handle column */
+.clear-map-3-manage-page .wp-list-table th.column-reorder,
+.clear-map-3-manage-page .wp-list-table td.column-reorder {
+    width: 34px;
+    text-align: center;
+}
+
+.poi-drag-handle {
+    color: #787c82;
+    vertical-align: middle;
+}
+
+.poi-drag-handle.is-sortable {
+    cursor: grab;
+}
+
+.poi-drag-handle.is-disabled {
+    opacity: 0.3;
+}
+
+.clear-map-3-manage-page .wp-list-table tr.ui-sortable-helper {
+    background: #fff;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+}
+
+.poi-reorder-hint {
+    padding-top: 6px;
+    margin-left: 8px;
+}
+
+/* ========================================
+   MAP PICKER (Add POIs on Map)
+   ======================================== */
+
+.modal-content-picker {
+    width: 94vw;
+    max-width: none;
+    height: 88vh;
+    max-height: none;
+}
+
+.modal-content-picker .modal-header {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+}
+
+.modal-content-picker .modal-header h2 {
+    white-space: nowrap;
+}
+
+.picker-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    padding-right: 8px;
+}
+
+/* Uniform toolbar buttons: same height, icon and label optically centered */
+.picker-toolbar .button {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    height: 32px;
+    padding: 0 12px;
+    line-height: 1;
+}
+
+.picker-toolbar .button .dashicons {
+    font-size: 16px;
+    width: 16px;
+    height: 16px;
+    line-height: 1;
+    vertical-align: unset !important;
+}
+
+.picker-readout {
+    font-family: Consolas, Monaco, monospace;
+    font-size: 12px;
+    color: #50575e;
+    white-space: nowrap;
+}
+
+#picker-drop-btn.picker-armed {
+    background: #d63638;
+    border-color: #d63638;
+    color: #fff;
+}
+
+/* Name bar for a freshly drawn boundary */
+.picker-shape-namebar {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.picker-shape-namebar input {
+    width: 180px;
+}
+
+/* Toggled-on state for the Satellite / Expand toolbar buttons */
+.picker-toolbar .button.picker-on {
+    background: #2271b1;
+    border-color: #2271b1;
+    color: #fff;
+}
+
+/* Fill the browser window: the modal container is already fixed full-viewport,
+   so fullscreen just means the content stretches to fill it (never re-position
+   the content itself — position:fixed on it can resolve against an ancestor
+   containing block and merely shove it into a corner). */
+#poi-map-picker-modal.picker-fullscreen .modal-content-picker {
+    width: 98vw;
+    height: 98vh;
+    max-width: none;
+    max-height: none;
+}
+
+.picker-map-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    border-radius: 0 0 8px 8px;
+    overflow: hidden;
+}
+
+#poi-picker-map {
+    position: absolute;
+    inset: 0;
+}
+
+.picker-hint {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(0, 0, 0, 0.75);
+    color: #fff;
+    padding: 6px 14px;
+    border-radius: 20px;
+    font-size: 13px;
+    pointer-events: none;
+    z-index: 5;
+}
+
 .clear-map-3-manage-page .wp-list-table th.column-category,
 .clear-map-3-manage-page .wp-list-table td.column-category {
     width: 150px;

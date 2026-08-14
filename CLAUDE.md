@@ -148,6 +148,83 @@ when on, a `moveend` listener logs the current view to the console as ready-to-p
 (`center_lat="…" center_lng="…" zoom="…"` + pitch). No listener is attached when off. Meant to be toggled on
 while editing, then off for production.
 
+**POI ordering** — POIs are NOT posts (they live in the `clear_map3_pois` option, category key → ordered array),
+so post-order plugins (Simple Custom Post Order etc.) can never sort them. The stored array order IS the frontend
+filter-panel order — the renderer deliberately does NOT alphabetize (an old alphabetical usort was removed in
+favor of manual ordering). Reorder via drag-and-drop on Categories & POIs → POIs, which only activates when the
+list is filtered to a single category with no search and no column sort (`Clear_Map3_POI_List_Table::is_reorder_mode()`)
+— that's the only state where DOM row order maps 1:1 to the stored array. In that mode pagination is disabled
+(whole category on one page). AJAX `clear_map3_reorder_pois` rebuilds the category array from the submitted list
+of current indexes; admin.js then renumbers every row's `data-poi-id`/checkbox value in DOM order so edits and
+further drags stay index-correct without a reload. Gotcha (pre-existing): reordering shifts POI indexes, so
+WPBakery `center_on`/`open_poi` references ("cat|index") to reordered POIs can go stale — same as deleting or
+moving a POI always has.
+
+**Show All POIs by Default (`expand_categories_default`, Filter Panel group, default `no`)** — server-renders every
+`.cm3-poi-list` with class `open` + inline `height:auto`, so all category accordions start expanded (no JS flag
+needed). The chip-click handler closes ALL other `.open` lists (not just the previously-filtered one) precisely
+because several can start open; `openPoiList()` early-returns if the list is already open so GSAP doesn't flash
+it from height 0.
+
+**Per-POI marker shape (`poi['marker']`)** — Edit POI modal has a "Marker Shape" dropdown of the global shapes
+(`circle/pin/building/house/star/flag/golfball`, '' = use the map's `poi_marker` setting). Precedence on the map:
+custom icon image > `poi.marker` > instance `poi_marker`. The shape whitelist lives in three places that must stay
+in sync: `CM3_SHAPES` in `map.js`, `$allowed_markers` in `class-map-renderer.php` AND in `ajax_save_poi()`
+(`clear-map-3.php`), plus the dropdowns in `class-admin.php` (POI modal) and `class-wpbakery.php` (`poi_marker`).
+`golfball` (golf ball on tee, bottom-anchored) was added for SPCC.
+
+**POI list icon (`poi_row_icon`, Filter Panel group, default `photo`)** — `marker` swaps each row's photo-circle
+thumb for the POI's actual map marker: custom icon image if set, else the resolved shape (per-POI `marker` or the
+instance `poi_marker`) baked to a data URL in the category color via `shapeDataUrl()`/`applyRowMarkerIcons()` in
+`map.js` (pure DOM + canvas, runs in `init()` right after `setupFilters()`, before the map is ready). The
+`.cm3-thumb-marker` class kills the circle mask/color fill and contains the image.
+
+**Boundary drawing/editing in the picker (Mapbox GL Draw)** — the "Add POIs on Map" picker also carries
+`@mapbox/mapbox-gl-draw` v1.4.3 (CDN, manage page only; global `MapboxDraw`, `displayControlsDefault:false`).
+"Draw Boundary" → `draw_polygon` mode → on `draw.create` a name bar appears in the toolbar; saving posts to
+`wp_ajax_clear_map3_save_drawn_shape`, which creates a `clear_map3_shapes` record with the KML importer's default
+styling (restyle on the Shapes tab). Existing shapes load into Draw as editable features
+(`clearMap3Admin.pickerShapes`; `pickerState.drawShapeMap` maps draw-feature id → shape id); vertex edits
+(`draw.update`) debounce 800ms and save geometry-only to the same endpoint. The endpoint whitelists
+Polygon/MultiPolygon and recursively validates/clamps coordinates (`sanitize_shape_geometry()`). **GL Draw's
+layers do not survive `setStyle()`** — the picker's satellite toggle snapshots `draw.getAll()`, removes the
+control, and re-adds control + features on `style.load`; any future setStyle in the picker must do the same.
+
+**Plan-image → shapes pipeline (proven on Laurelton/Governors Park, 2026-08-14)** — a colorized land-plan image
+can be converted to georeferenced KML/GeoJSON: OpenCV color segmentation (fixed-palette classification, red
+boundary-line re-cut), road-trace similarity fit to OSM centerlines for georeferencing (~18m RMS), vision-read pod
+labels, then a +2.5px outward buffer so polygons measure to the red boundary line (validated by comparing computed
+polygon acreage to the plan's stated acreage — median 3.2% error). Working scripts + QA in `tmp/laurelton-out/`
+(segment.py, assemble.py, fix_pass.py); `tmp/` is scratch, not shipped. The emitted KML imports via the existing
+KML shape importer. Vector CAD PDFs are NOT a shortcut (dashes explode to ~450k path fragments) and may be a
+different plan iteration than the colored map — never cross-copy labels between them.
+
+**POI hover preview (`poi_hover_card`, Filter Panel group, default `card`)** — what hovering a `.cm3-poi-row` does:
+`card` = pan + photo popover (original behavior), `pan` = pan the map with no popover (built for "walking" a route
+of POIs, e.g. SPCC's tees/greens), `none` = no camera move at all. JS `hoverCardMode` (a string, so no
+localize-cast gotcha); the branch lives at the top of `showHoverCard()` — `none` bails before the easeTo, `pan`
+bails after it, before the card renders. Pin highlight on hover happens regardless (it's a separate binding).
+
+**Per-POI heading + zoom (`poi['heading']`, `poi['zoom']`, Location Data section of Edit POI)** — camera bearing in
+degrees (0 = north) and exact camera zoom, both stored as strings, '' = "leave alone". Applied via
+`...(isNaN(x) ? {} : { bearing/zoom: x })` in both `flyToPoi()` (row/pin click) and `showHoverCard()`'s easeTo (so
+hover-pan mode reproduces the authored camera). A per-POI zoom is EXACT (can zoom out, unlike the instance
+`poi_zoom` setting which never zooms out). `flyHome()` already restores `bearing: 0`, which is how the map
+un-rotates (the NavigationControl compass is disabled).
+
+**Admin map picker ("Add POIs on Map", Categories & POIs page)** — `render_map_picker_modal()` in
+`class-admin.php` + the MAP PICKER section in `admin.js` (`pickerState`). Mapbox GL is enqueued on the manage page
+only; `clearMap3Admin` gains `mapboxToken`, `mapStyle`, `pickerPois` (light name/lat/lng/color list for context
+markers). Flow: position the map (compass control, `visualizePitch`; toolbar has a Satellite toggle — a full
+`setStyle()` swap to `satellite-streets-v12` and back, which DOM markers/controls survive — and an Expand button
+that toggles `.picker-fullscreen` to fill the viewport + `map.resize()`), arm Drop POI (crosshair cursor + live
+zoom/heading readout), click the map → the normal Add POI modal opens on top prefilled with lat/lng/heading/zoom,
+`coordinate_source=manual` and Override Address checked so saving never geocodes over the drop. **Saving while
+`pickerState.active` skips the usual `window.location.reload()`** — the modal closes back to the still-positioned
+picker map and a marker is added; the (now stale) list table reloads when the picker closes (`pickerState.dirty`).
+The picker modal must render BEFORE the POI modal in the DOM — same z-index (100100), later-DOM wins, so the POI
+modal stacks above the picker.
+
 **Mobile map gestures** — the map is constructed with `cooperativeGestures: <mobile breakpoint>` (one finger
 scrolls the page, two pan the map), the touch counterpart of the always-on `scrollZoom: false`.
 
@@ -248,8 +325,14 @@ Standard GitHub-releases-based updater, configured for `dbreck/clear-map-3`:
 
 ## End of Context
 
-**Current Version**: 3.3.0
-**Current Status**: Released (v3.3.0, 2026-08-13). Live on BTI Partners (mobile filter panel hidden via
+**GOTCHA — every new WPBakery param needs THREE files**: `class-wpbakery.php` (the vc_map param),
+`class-map-renderer.php` (get_setting + whitelist + $map_data), AND **the `shortcode_atts()` defaults array in
+`class-frontend.php`** — shortcode_atts is a WHITELIST, so a param missing there is silently stripped before the
+renderer sees it and the element behaves as if the setting were never saved (this exact bug shipped once:
+expand_categories_default / poi_row_icon / poi_hover_card worked in the editor but never reached the frontend).
+
+**Current Version**: 3.4.2
+**Current Status**: Released (v3.4.2, 2026-08-14). Live on BTI Partners (mobile filter panel hidden via
 `mobile_filters=hidden` pending a dedicated mobile filter UX round). Also deployed on SPCC local
 (st-petersburg-country-club.local, plugin symlinked from this repo, contact page): single uncategorized Home POI
 (crest SVG icon), custom Studio style with `building-3d`, low-zoom buildings geojson in that site's

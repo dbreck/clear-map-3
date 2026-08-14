@@ -213,9 +213,14 @@ class Clear_Map3_Admin
         wp_enqueue_style('wp-color-picker');
         wp_enqueue_media();
 
-        // Add jQuery UI for sortable (category reordering).
+        // Add jQuery UI for sortable (category reordering) and Mapbox GL for
+        // the "Add POIs on Map" picker.
         if (strpos($hook, 'clear-map-3-manage') !== false) {
             wp_enqueue_script('jquery-ui-sortable');
+            wp_enqueue_script('mapbox-gl', 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.js', array(), '3.9.0', true);
+            wp_enqueue_style('mapbox-gl', 'https://api.mapbox.com/mapbox-gl-js/v3.9.0/mapbox-gl.css', array(), '3.9.0');
+            wp_enqueue_script('mapbox-gl-draw', 'https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.js', array('mapbox-gl'), '1.4.3', true);
+            wp_enqueue_style('mapbox-gl-draw', 'https://api.mapbox.com/mapbox-gl-js/plugins/mapbox-gl-draw/v1.4.3/mapbox-gl-draw.css', array(), '1.4.3');
         }
 
         wp_enqueue_script(
@@ -229,9 +234,44 @@ class Clear_Map3_Admin
         // Get categories for the frontend.
         $categories = get_option('clear_map3_categories', array());
 
+        // Lightweight POI list for the map picker (context markers only).
+        $picker_pois = array();
+        foreach (get_option('clear_map3_pois', array()) as $cat_key => $cat_pois) {
+            $cat_color = isset($categories[$cat_key]['color']) ? $categories[$cat_key]['color'] : '#888888';
+            foreach ((array) $cat_pois as $poi) {
+                if (empty($poi['lat']) || empty($poi['lng'])) {
+                    continue;
+                }
+                $picker_pois[] = array(
+                    'name'  => isset($poi['name']) ? $poi['name'] : '',
+                    'lat'   => $poi['lat'],
+                    'lng'   => $poi['lng'],
+                    'color' => $cat_color,
+                );
+            }
+        }
+
+        // Existing boundary shapes for the map picker (drawn/edited via GL Draw).
+        $picker_shapes = array();
+        foreach (get_option('clear_map3_shapes', array()) as $sid => $shape) {
+            if (empty($shape['geometry']['type']) || empty($shape['geometry']['coordinates'])) {
+                continue;
+            }
+            $picker_shapes[] = array(
+                'id'       => $sid,
+                'name'     => isset($shape['name']) ? $shape['name'] : '',
+                'color'    => !empty($shape['color']) ? $shape['color'] : '#E14A13',
+                'geometry' => $shape['geometry'],
+            );
+        }
+
         // Localize script with AJAX data
         wp_localize_script('clear-map-3-admin', 'clearMap3Admin', array(
             'ajaxurl'            => admin_url('admin-ajax.php'),
+            'mapboxToken'        => get_option('clear_map3_mapbox_token', ''),
+            'mapStyle'           => get_option('clear_map3_mapbox_style', ''),
+            'pickerPois'         => $picker_pois,
+            'pickerShapes'       => $picker_shapes,
             'clearCacheNonce'    => wp_create_nonce('clear_map3_geocode_cache'),
             'clearAllPoisNonce'  => wp_create_nonce('clear_map3_clear_all_pois'),
             'importKmlNonce'     => wp_create_nonce('clear_map3_import_kml_pois'),
@@ -768,6 +808,10 @@ class Clear_Map3_Admin
         <div class="wrap clear-map-3-admin clear-map-3-manage-page">
             <h1 class="wp-heading-inline">Categories & POIs</h1>
             <a href="#" class="page-title-action" id="add-new-poi-btn">Add New POI</a>
+            <a href="#" class="page-title-action" id="add-poi-on-map-btn">
+                <span class="dashicons dashicons-location-alt" style="vertical-align: text-bottom;"></span>
+                Add POIs on Map
+            </a>
             <hr class="wp-header-end">
 
             <!-- Stats summary -->
@@ -807,6 +851,10 @@ class Clear_Map3_Admin
             </div>
 
             <!-- POI Edit Modal -->
+            <!-- Map Picker Modal (must render BEFORE the POI modal so the POI
+                 modal stacks above it — same z-index, later DOM wins) -->
+            <?php $this->render_map_picker_modal(); ?>
+
             <?php $this->render_poi_modal(); ?>
 
             <!-- Category Edit Modal -->
@@ -1112,6 +1160,22 @@ class Clear_Map3_Admin
                                     <span class="dashicons dashicons-images-alt2" style="vertical-align: text-bottom;"></span> Add Images
                                 </button>
                             </div>
+                            <div class="modal-field">
+                                <label for="poi-marker-shape">
+                                    Marker Shape
+                                    <span class="help-tip" data-tooltip="Overrides the map's default marker shape for this POI. A Custom Map Icon below overrides this too.">?</span>
+                                </label>
+                                <select id="poi-marker-shape" name="marker">
+                                    <option value="">Default (map setting)</option>
+                                    <option value="circle">Circle</option>
+                                    <option value="pin">Map Pin</option>
+                                    <option value="building">Building</option>
+                                    <option value="house">House</option>
+                                    <option value="star">Star</option>
+                                    <option value="flag">Flag</option>
+                                    <option value="golfball">Golf Ball on Tee</option>
+                                </select>
+                            </div>
                             <div class="modal-field-row">
                                 <div class="modal-field modal-field-half">
                                     <label>
@@ -1160,6 +1224,22 @@ class Clear_Map3_Admin
                                         <input type="text" id="poi-lng" name="lng" readonly class="readonly-field" />
                                     </div>
                                 </div>
+                                <div class="modal-field-row">
+                                    <div class="modal-field modal-field-half">
+                                        <label for="poi-heading">
+                                            Heading (degrees)
+                                            <span class="help-tip" data-tooltip="Map rotation when flying to this POI: 0 = north, 90 = east, 180 = south, 270 = west. Blank keeps the map's current rotation.">?</span>
+                                        </label>
+                                        <input type="number" id="poi-heading" name="heading" min="0" max="359" step="1" placeholder="No rotation" />
+                                    </div>
+                                    <div class="modal-field modal-field-half">
+                                        <label for="poi-zoom">
+                                            Zoom Level
+                                            <span class="help-tip" data-tooltip="Exact zoom when flying to this POI (e.g. 16.75). Blank uses the map's POI Zoom setting.">?</span>
+                                        </label>
+                                        <input type="number" id="poi-zoom" name="zoom" min="0" max="22" step="0.01" placeholder="Map default" />
+                                    </div>
+                                </div>
                                 <div class="modal-field">
                                     <label for="poi-coordinate-source">Coordinate Source</label>
                                     <input type="text" id="poi-coordinate-source" name="coordinate_source" readonly class="readonly-field" />
@@ -1183,6 +1263,53 @@ class Clear_Map3_Admin
                         <button type="button" class="button" id="poi-cancel-btn">Cancel</button>
                         <button type="button" class="button button-primary" id="poi-save-btn">Save POI</button>
                     </div>
+                </div>
+            </div>
+        </div>
+        <?php
+    }
+
+    /**
+     * Render the "Add POIs on Map" picker modal. Position the map (pan/zoom/
+     * rotate), arm Drop POI, click the map — the Add POI modal opens on top,
+     * prefilled with the clicked coords + the camera's heading and zoom.
+     */
+    private function render_map_picker_modal()
+    {
+        ?>
+        <div id="poi-map-picker-modal" class="clear-map-3-modal" style="display:none;">
+            <div class="modal-backdrop"></div>
+            <div class="modal-content modal-content-picker">
+                <div class="modal-header">
+                    <h2>Add POIs on Map</h2>
+                    <div class="picker-toolbar">
+                        <span class="picker-readout" id="picker-readout"></span>
+                        <button type="button" class="button" id="picker-satellite-btn" aria-pressed="false">
+                            <span class="dashicons dashicons-admin-site-alt3" style="vertical-align: text-bottom;"></span>
+                            Satellite
+                        </button>
+                        <button type="button" class="button" id="picker-expand-btn" aria-pressed="false" title="Fill the browser window">
+                            <span class="dashicons dashicons-fullscreen-alt" style="vertical-align: text-bottom;"></span>
+                        </button>
+                        <button type="button" class="button button-primary" id="picker-drop-btn">
+                            <span class="dashicons dashicons-location" style="vertical-align: text-bottom;"></span>
+                            <span id="picker-drop-label">Drop POI</span>
+                        </button>
+                        <button type="button" class="button button-primary" id="picker-draw-btn">
+                            <span class="dashicons dashicons-admin-customizer" style="vertical-align: text-bottom;"></span>
+                            <span id="picker-draw-label">Draw Boundary</span>
+                        </button>
+                        <span class="picker-shape-namebar" id="picker-shape-namebar" style="display:none;">
+                            <input type="text" id="picker-shape-name" placeholder="Boundary name" />
+                            <button type="button" class="button button-primary" id="picker-shape-save-btn">Save</button>
+                            <button type="button" class="button" id="picker-shape-cancel-btn">Cancel</button>
+                        </span>
+                    </div>
+                    <button type="button" class="modal-close" aria-label="Close">&times;</button>
+                </div>
+                <div class="picker-map-wrap">
+                    <div id="poi-picker-map"></div>
+                    <div class="picker-hint" id="picker-hint" style="display:none;">Click the map where the POI should go</div>
                 </div>
             </div>
         </div>
